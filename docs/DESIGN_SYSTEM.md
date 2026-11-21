@@ -828,6 +828,27 @@ nobody is running would make the single moving thing on the screen the one thing
 true. `ReportSource.live` is that flag, and it is the only branch in the model the historical path
 required at all.
 
+### DashboardScreen: every drive at once
+
+The multi-drive trend the Logbook can't show, read from the server's GET `/dashboard/summary`
+(`server/dashboard_stats.py`) over the same URL and token the app streams to, so it works from
+anywhere the phone has signal. Entry point is a drawn `Glyph.TREND` beside the gear in Setup's
+header, a second bare glyph rather than a second word button, so the header still reads as one
+labelled action plus icons.
+
+- **Hero is average trip MPG** across the drives in view, falling back to the drive count when no
+  drive has an MPG figure (rule 13).
+- Four tiles (combined trim, distance, drives with positive trim, gap vs. the dash readout), then
+  two hand-drawn `Canvas` line charts (MPG, combined trim with a dashed 0% line), trim by speed
+  band as bars either side of 0%, Tier C averages as `DataRow`s, and the drive list newest first.
+- Vehicle `ChoiceChip`s appear only when more than one vehicle is in the trend, same rule as the
+  Logbook filter.
+- **The last good payload is cached on disk** (`filesDir/dashboard_summary.json`). A failed
+  refresh with a cache shows a caution `StatusBand` over the saved numbers; with no cache it is a
+  fault band. Failure text is app-written (rule 12), and the freshness dot goes amber when stale.
+- Colour tokens used inside the `Canvas` draw lambdas are read into locals in composition first
+  (rule 15); reading them inside the lambda doesn't compile.
+
 ### HistoryScreen: logbook
 
 One card per drive. MPG is right-aligned in a fixed column so the eye runs straight down the

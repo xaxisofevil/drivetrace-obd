@@ -15,6 +15,7 @@ import com.ericbarone.drivetrace.service.DriveLoggingService
 import com.ericbarone.drivetrace.service.LoggingStatus
 import com.ericbarone.drivetrace.service.LoggingUiState
 import com.ericbarone.drivetrace.ui.CompareScreen
+import com.ericbarone.drivetrace.ui.DashboardScreen
 import com.ericbarone.drivetrace.ui.DisplaySettings
 import com.ericbarone.drivetrace.ui.LocationSettings
 import com.ericbarone.drivetrace.ui.HistoryScreen
@@ -52,6 +53,8 @@ class MainActivity : ComponentActivity() {
                 var showHistory by rememberSaveable { mutableStateOf(false) }
                 // Same pattern, same reason, for the Settings destination the header's gear opens.
                 var showSettings by rememberSaveable { mutableStateOf(false) }
+                // And for the server-backed all-drives Dashboard the header's trend glyph opens.
+                var showDashboard by rememberSaveable { mutableStateOf(false) }
                 // The two drives the logbook handed over, or null for "not comparing anything".
                 // Two Longs rather than a route object because rule 10 still holds: five screens
                 // do not need a navigation framework, they need one more `when` branch.
@@ -92,6 +95,7 @@ class MainActivity : ComponentActivity() {
                         onOpenSession = { reportSessionId = it },
                     )
                     showSettings -> SettingsScreen(onBack = { showSettings = false })
+                    showDashboard -> DashboardScreen(onBack = { showDashboard = false })
                     else -> SetupScreen(
                         onStartLogging = { address, vehicleProfile ->
                             ContextCompat.startForegroundService(
@@ -100,6 +104,7 @@ class MainActivity : ComponentActivity() {
                         },
                         onShowHistory = { showHistory = true },
                         onShowSettings = { showSettings = true },
+                        onShowDashboard = { showDashboard = true },
                     )
                 }
             }

@@ -132,7 +132,7 @@ enum class Tone(val glyph: Glyph) {
         }
 }
 
-enum class Glyph { TICK, BANG, CROSS, DASH, DOTS, CHEVRON_LEFT, GEAR }
+enum class Glyph { TICK, BANG, CROSS, DASH, DOTS, CHEVRON_LEFT, GEAR, TREND }
 
 /**
  * Glyphs are drawn rather than pulled from a font. The set needed is a handful of shapes; adding
@@ -170,6 +170,15 @@ fun GlyphMark(glyph: Glyph, color: Color, modifier: Modifier = Modifier, sizeDp:
             Glyph.CHEVRON_LEFT -> {
                 drawLine(color, Offset(w * 0.62f, h * 0.18f), Offset(w * 0.34f, h * 0.5f), stroke.width, StrokeCap.Round)
                 drawLine(color, Offset(w * 0.34f, h * 0.5f), Offset(w * 0.62f, h * 0.82f), stroke.width, StrokeCap.Round)
+            }
+            // A three-segment polyline over a baseline: the Dashboard's entry point, read as "a
+            // chart of every drive" without needing a word in an already-full header.
+            Glyph.TREND -> {
+                val sw = stroke.width * 0.85f
+                drawLine(color, Offset(w * 0.14f, h * 0.86f), Offset(w * 0.86f, h * 0.86f), sw, StrokeCap.Round)
+                drawLine(color, Offset(w * 0.16f, h * 0.64f), Offset(w * 0.40f, h * 0.38f), sw, StrokeCap.Round)
+                drawLine(color, Offset(w * 0.40f, h * 0.38f), Offset(w * 0.60f, h * 0.56f), sw, StrokeCap.Round)
+                drawLine(color, Offset(w * 0.60f, h * 0.56f), Offset(w * 0.84f, h * 0.18f), sw, StrokeCap.Round)
             }
             // A hub and six radial teeth, at a thinner stroke than the rest of the set: this is
             // the only glyph made of more than two marks, and the shared 0.14 weight closes the

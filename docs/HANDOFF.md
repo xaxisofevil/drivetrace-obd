@@ -424,3 +424,19 @@ Large scope, several distinct threads. Summary here; full detail lives in
   Application Launched trigger on Android Auto's own package - but confirm
   against the real logcat sequence rather than assuming either works
   before actually watching what happens on a real connect.
+
+### 2026-11-21 (Claude Code, cloud session)
+
+- **Added an in-app Dashboard** (`ui/DashboardScreen.kt`, `streaming/DashboardClient.kt`):
+  the all-drives trend view from `dashboard-mockups/live-dashboard/`, rebuilt natively in
+  Compose so it can be checked from the phone anywhere, not just from a browser on ericpc's
+  network. Reads the existing GET `/dashboard/summary` with the app's own
+  `ingest.baseUrl`/`ingest.token` from `local.properties`. No server change was needed.
+  Entry point: trend glyph beside the gear on Setup. Design notes are in
+  `docs/DESIGN_SYSTEM.md` under "DashboardScreen".
+- **Not compiled or run.** The cloud container couldn't download the Android SDK, so this was
+  reviewed by hand only. First thing next session: `./gradlew assembleDebug`, install, open
+  the Dashboard on and off home Wi-Fi, and try airplane mode to check the saved-data band.
+- The first refresh can take a while on a cache miss, because the server rebuilds every
+  session's snapshot. The client allows 60 s.
+

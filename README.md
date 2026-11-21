@@ -42,6 +42,7 @@ Full details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 | Start and stop logging from MacroDroid/Tasker (e.g. on car Bluetooth) | [docs/AUTOMATION.md](docs/AUTOMATION.md) |
 | Set up the home server (live streaming, auto-analysis) | [server/README.md](server/README.md) |
 | Move the server to another machine | [docs/SERVER_MIGRATION_PLAN.md](docs/SERVER_MIGRATION_PLAN.md) |
+| See MPG and fuel-trim trends across every drive, from the phone | Dashboard (trend glyph in the app's Setup header), backed by the server's `/dashboard/summary` |
 | Run analysis on an exported drive | [scripts/README.md](scripts/README.md) |
 | Understand the exact data schema / PID list | [docs/DATA_SCHEMA.md](docs/DATA_SCHEMA.md) |
 | Add or change a screen without breaking the visual language | [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) |

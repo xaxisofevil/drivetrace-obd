@@ -101,6 +101,7 @@ fun SetupScreen(
     onStartLogging: (String, VehicleProfile) -> Unit,
     onShowHistory: () -> Unit,
     onShowSettings: () -> Unit,
+    onShowDashboard: () -> Unit,
 ) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
@@ -146,6 +147,9 @@ fun SetupScreen(
             // a 44dp-tall header is most of the header, and Settings is the rarer of the two
             // destinations: it earns an icon, Logbook keeps its label.
             trailing = {
+                // The Dashboard joins the gear as a second bare glyph rather than a second word
+                // button, so the header still reads as one labelled action (Logbook) plus icons.
+                IconAction(Glyph.TREND, label = "Dashboard", onClick = onShowDashboard, sizeDp = 20)
                 IconAction(Glyph.GEAR, label = "Settings", onClick = onShowSettings, sizeDp = 20)
                 Spacer(Modifier.width(Space.xs))
                 SecondaryAction(
