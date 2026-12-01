@@ -139,11 +139,12 @@ class DashboardClient(
 ) {
     private val enabled = baseUrl.isNotBlank() && token.isNotBlank()
 
-    // The server rebuilds every session's 1 s snapshot on a cache miss, which takes a while once
-    // there are dozens of drives; a short call timeout would fail exactly the refresh that matters.
+    // The server rebuilds every session's 1 s snapshot on a cache miss, which takes over a minute once
+    // there are hundreds of drives (66 s measured); the default 10 s read timeout would fail it.
     private val client = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
-        .callTimeout(60, TimeUnit.SECONDS)
+        .readTimeout(180, TimeUnit.SECONDS)
+        .callTimeout(180, TimeUnit.SECONDS)
         .build()
 
     private val cacheFile get() = File(context.filesDir, CACHE_FILE)
