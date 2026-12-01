@@ -51,6 +51,7 @@ stop. Every extra is a String; all are optional, and anything unrecognised is ig
 | `start` | `trigger` (`gear`, `link`), `gear`, `car_make`, `car_model`, `car_year`, `car_vehicle_id`, `mode` | Starts a session. The car named by `car_*` overrides the Setup screen's vehicle and is added to the known-cars registry if new. Everything is recorded in a `SESSION_START` event. |
 | `stop` | `trigger` (`gear`, `link`, `deadman`), `gear` | Stops the session. Recorded in a `SESSION_STOP` event. |
 | `identity` | `car_make`, `car_model`, `car_year`, `car_vehicle_id`, `head_unit_make`, `head_unit_model`, `head_unit_sw`, `ts` | Identity that arrived after the start. Updates the registry; logged as an `IDENTITY` event, as a WARNING if the car resolves to a different profile than the one polling. |
+| `tires` | none | Tries the tire pressure requests on HS-CAN and, with an STN-style adapter, MS-CAN. Polling pauses for a few seconds and the adapter is reset afterwards. Raw replies are logged as `TPMS` events. No request is confirmed for this car and no pressure is decoded. Ignored without a running Mazda session. |
 | `vehicle` | `gear`, `parking_brake`, `driving_status`, `ts` | Logged as a `VEHICLE_STATE` event on the running session. Dropped when no session is live. |
 
 Choosing the profile from `car_*`: an existing registry entry (matched on `car_vehicle_id`, else
@@ -242,7 +243,7 @@ nothing else in the app uses that tag.
 | `start accepted, dispatched to DriveLoggingService.` | Working as intended. |
 | `Rejected "start": no 'token' extra.` | The macro is missing the second extra. |
 | `Rejected "start": 'token' does not match...` | Wrong or stale token. Re-copy it from the Settings screen. Neither the sent nor the expected token is ever logged. |
-| `Authenticated but ignored: unknown command "..."` | The `command` extra is something other than `start`, `stop`, `performance`, `vehicle` or `identity`. |
+| `Authenticated but ignored: unknown command "..."` | The `command` extra is something other than `start`, `stop`, `performance`, `vehicle`, `identity` or `tires`. |
 | `performance ignored: 'mode' must be on, off or toggle` | The `mode` extra is missing or misspelled. |
 | `performance "on" ignored: no session is running.` | Nothing is logging yet, so there is nothing to switch. Use `start` with `mode=performance` instead. |
 | `start ignored: no adapter has ever been selected...` | Step 1 above was skipped. |

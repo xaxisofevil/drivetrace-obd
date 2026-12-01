@@ -39,6 +39,10 @@ data class LoggingUiState(
     val performanceMode: Boolean = false,
     /** Whether the running session's car has a performance catalog to switch to at all. */
     val performanceModeAvailable: Boolean = false,
+    /** Whether this car has tire pressure candidates to try. */
+    val tireCheckAvailable: Boolean = false,
+    /** Progress or outcome of the last on-demand tire check; blank until one is asked for. */
+    val tireCheckMessage: String = "",
     /**
      * The most recent sample from every PID that has answered this session, keyed on
      * `canonicalName` (the real strings, see docs/DATA_SCHEMA.md). This is what makes a live

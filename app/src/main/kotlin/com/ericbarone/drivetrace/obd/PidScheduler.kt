@@ -141,6 +141,8 @@ class PidScheduler(
     /** Which catalog to poll right now, asked once per loop pass. Lets the service swap between a
      * car's normal and performance catalogs mid-session without tearing down the connection. */
     private val catalogSelector: () -> PidCatalog = { catalog },
+    /** Runs between polls, the one point where nothing else is talking to the adapter. */
+    private val betweenPasses: suspend () -> Unit = {},
 ) {
 
     private var activeCatalog: PidCatalog = catalogSelector()
@@ -190,6 +192,7 @@ class PidScheduler(
     /** Runs continuously until [shouldContinue] returns false. Suspends naturally on each IO call. */
     suspend fun run(shouldContinue: () -> Boolean) {
         while (shouldContinue()) {
+            betweenPasses()
             val wanted = catalogSelector()
             if (wanted !== activeCatalog) switchCatalog(wanted)
 

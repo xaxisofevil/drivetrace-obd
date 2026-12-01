@@ -21,6 +21,11 @@ import com.ericbarone.drivetrace.data.LocationEntity
 import com.ericbarone.drivetrace.data.MeasurementEntity
 import com.ericbarone.drivetrace.data.SessionEntity
 import com.ericbarone.drivetrace.location.LocationCollector
+import com.ericbarone.drivetrace.obd.AdapterInfo
+import com.ericbarone.drivetrace.obd.AdapterProbe
+import com.ericbarone.drivetrace.obd.FastPollStream
+import com.ericbarone.drivetrace.obd.RawElm
+import com.ericbarone.drivetrace.obd.TpmsReader
 import com.ericbarone.drivetrace.obd.BluetoothTransport
 import com.ericbarone.drivetrace.obd.ElmSession
 import com.ericbarone.drivetrace.ui.LocationSettings
@@ -29,10 +34,12 @@ import com.ericbarone.drivetrace.obd.VehicleProfile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicLong
 
 private const val CHANNEL_ID = "drive_logging"
@@ -68,6 +75,7 @@ class DriveLoggingService : Service() {
         const val EXTRA_START_DETAILS = "start_details"
         const val EXTRA_STOP_DETAILS = "stop_details"
         const val ACTION_RECORD_EVENT = "com.ericbarone.drivetrace.action.RECORD_EVENT"
+        const val ACTION_CHECK_TIRES = "com.ericbarone.drivetrace.action.CHECK_TIRES"
         const val EXTRA_EVENT_TYPE = "event_type"
         const val EXTRA_EVENT_SEVERITY = "event_severity"
         const val EXTRA_EVENT_MESSAGE = "event_message"
@@ -116,6 +124,9 @@ class DriveLoggingService : Service() {
                 putExtra(EXTRA_PERFORMANCE_MODE, mode)
             }
 
+        fun checkTiresIntent(context: Context): Intent =
+            Intent(context, DriveLoggingService::class.java).apply { action = ACTION_CHECK_TIRES }
+
         /** [notes] is the optional free-text note typed into the Stop dialog. Null from the
          * notification's own Stop action, which has no way to collect one; a null note leaves
          * whatever is already on the session row alone rather than blanking it. */
@@ -139,6 +150,7 @@ class DriveLoggingService : Service() {
     // catalog selector reads performanceMode from the session coroutine.
     @Volatile private var activeProfile: VehicleProfile? = null
     @Volatile private var performanceMode = false
+    @Volatile private var tireCheckRequested = false
     // Best-effort live stream (see server/), never the authoritative path; Room/CSV are.
     private val streamingClient = StreamingClient(BuildConfig.INGEST_BASE_URL, BuildConfig.INGEST_TOKEN)
 
@@ -208,6 +220,7 @@ class DriveLoggingService : Service() {
             )
             ACTION_SET_PERFORMANCE_MODE -> setPerformanceMode(intent.getStringExtra(EXTRA_PERFORMANCE_MODE))
             ACTION_RECORD_EVENT -> recordExternalEvent(intent)
+            ACTION_CHECK_TIRES -> requestTireCheck()
         }
         return START_NOT_STICKY
     }
@@ -249,6 +262,40 @@ class DriveLoggingService : Service() {
         LoggingStatus.state.value = LoggingStatus.state.value.copy(performanceMode = target)
         logSessionEvent("PERFORMANCE_MODE", "INFO", "performance mode ${if (target) "on" else "off"}")
         updateNotification()
+    }
+
+    /** Queues a tire check; the session coroutine runs it between two polls. */
+    private fun requestTireCheck() {
+        if (sessionJob == null) return
+        if (activeProfile != VehicleProfile.MAZDA_6_2020) {
+            logSessionEvent("TPMS", "INFO", "tire check ignored: no candidate requests for this car")
+            return
+        }
+        tireCheckRequested = true
+        LoggingStatus.state.value = LoggingStatus.state.value.copy(tireCheckMessage = "Tire check queued")
+    }
+
+    /**
+     * Pauses polling, tries the tire pressure candidates, and always resets the adapter to its
+     * normal setup, including when the session is stopped part way. Replies are logged verbatim:
+     * no request or scaling is confirmed for this car, so no pressure is shown.
+     */
+    private suspend fun checkTires(raw: RawElm, info: AdapterInfo, restore: suspend () -> Unit) {
+        LoggingStatus.state.value = LoggingStatus.state.value.copy(tireCheckMessage = "Reading tire modules...")
+        try {
+            insertSessionEvent("TPMS", "INFO", "tire check started")
+            val replies = TpmsReader.read({ raw.ask(it) }, info) { insertSessionEvent("TPMS", "INFO", it) }
+            for (reply in replies.filter { it.raw.isNotBlank() && "NO DATA" !in it.raw }) {
+                insertSessionEvent("TPMS", "INFO", "${reply.bus} ${reply.header} ${reply.request} raw=${reply.raw}")
+            }
+            val summary = "${replies.count { it.positive }} of ${replies.size} tire requests answered with data"
+            insertSessionEvent("TPMS", "INFO", summary)
+            LoggingStatus.state.value = LoggingStatus.state.value.copy(
+                tireCheckMessage = "$summary. Raw replies are in the session events.",
+            )
+        } finally {
+            withContext(NonCancellable) { restore() }
+        }
     }
 
     /** Event from the automation receiver (vehicle state, late car identity). Dropped when no
@@ -347,7 +394,9 @@ class DriveLoggingService : Service() {
             startedAtMs = System.currentTimeMillis(),
             performanceMode = performanceMode,
             performanceModeAvailable = vehicleProfile.performanceCatalog != null,
+            tireCheckAvailable = vehicleProfile == VehicleProfile.MAZDA_6_2020,
         )
+        tireCheckRequested = false
         recordEvent(0L, "SESSION_START", "INFO", "$startDetails profile=${vehicleProfile.name}")
         if (vehicleProfile == VehicleProfile.GENERIC) {
             recordEvent(
@@ -451,11 +500,34 @@ class DriveLoggingService : Service() {
                         )
                         val input = transport.inputStream ?: error("No input stream")
                         val output = transport.outputStream ?: error("No output stream")
-                        val elmSession = ElmSession(input, output)
+                        val fastOutput = FastPollStream(output)
+                        val elmSession = ElmSession(input, fastOutput)
                         val initResult = elmSession.initialize()
+                        val raw = RawElm(input, output)
+                        val adapterInfo = AdapterProbe.identify { raw.ask(it) }
+                        recordEvent(System.nanoTime() - startElapsedNs, "ADAPTER", "INFO", adapterInfo.describe())
+                        // A plain ELM327 stays as before: no extra setup, no request suffix.
+                        suspend fun applyFastPolling() {
+                            if (!adapterInfo.isStn) return
+                            fastOutput.enabled = AdapterProbe.enableFastPolling { raw.ask(it, 6_000L) }
+                            recordEvent(
+                                System.nanoTime() - startElapsedNs, "ADAPTER", "INFO",
+                                "fast polling ${if (fastOutput.enabled) "on (engine ECU, reply count 1)" else "off"}",
+                            )
+                        }
                         dao.updateSession(session.copy(sessionId = sessionId, protocol = initResult.protocol))
 
                         val scheduler = PidScheduler(
+                            betweenPasses = {
+                                if (tireCheckRequested) {
+                                    tireCheckRequested = false
+                                    checkTires(raw, adapterInfo) {
+                                        fastOutput.enabled = false
+                                        elmSession.initialize()
+                                        applyFastPolling()
+                                    }
+                                }
+                            },
                             elmSession = elmSession,
                             startElapsedNs = startElapsedNs,
                             catalog = vehicleProfile.catalog,
@@ -528,6 +600,8 @@ class DriveLoggingService : Service() {
                                 "$key=${result.value} | raw=${result.rawResponse}",
                             )
                         }
+                        // After the one-time reads, so trouble codes still come from every module.
+                        applyFastPolling()
                         scheduler
                     } finally {
                         // Disarm on any exit, success or failure: a watchdog left armed after

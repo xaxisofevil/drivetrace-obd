@@ -111,6 +111,7 @@ fun LoggingScreen(
     onStop: (String) -> Unit,
     onNewSession: () -> Unit,
     onSetPerformanceMode: (Boolean) -> Unit,
+    onCheckTires: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -243,7 +244,9 @@ fun LoggingScreen(
                 // nothing new to say from the adapter during that stretch regardless of what
                 // LoggingUiState still holds from the last sample before Stop was tapped.
                 stopping -> StoppingBody(status.statusMessage)
-                else -> LiveBody(status, elapsedSeconds, lastSampleAgeSeconds, nowMs, onSetPerformanceMode)
+                else -> LiveBody(
+                    status, elapsedSeconds, lastSampleAgeSeconds, nowMs, onSetPerformanceMode, onCheckTires,
+                )
             }
             Spacer(Modifier.height(Space.sm))
         }
@@ -449,6 +452,7 @@ private fun ColumnScope.LiveBody(
     lastSampleAgeSeconds: Long?,
     nowMs: Long,
     onSetPerformanceMode: (Boolean) -> Unit,
+    onCheckTires: () -> Unit,
 ) {
     // Table order, not arrival order, so nothing reshuffles under a glance as slow PIDs answer.
     val gauges: List<Pair<PidDisplay, MeasurementSample>> =
@@ -514,6 +518,17 @@ private fun ColumnScope.LiveBody(
             title = "Performance logging",
             detail = "Fewer PIDs, sampled faster: boost, timing, knock, charge temps. Switches live.",
         )
+    }
+
+    if (status.tireCheckAvailable) {
+        SecondaryAction(
+            text = "Check tire modules",
+            onClick = onCheckTires,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (status.tireCheckMessage.isNotBlank()) {
+            Text(status.tireCheckMessage, style = MaterialTheme.typography.bodyMedium, color = Mist)
+        }
     }
 
     // Whatever the hero and the primary pair already drew is not drawn again below.

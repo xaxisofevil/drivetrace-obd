@@ -57,11 +57,12 @@ class AutomationReceiver : BroadcastReceiver() {
         const val EXTRA_MODE = "mode"
         const val COMMAND_VEHICLE = "vehicle"
         const val COMMAND_IDENTITY = "identity"
+        const val COMMAND_TIRES = "tires"
         const val EXTRA_CAR_MAKE = "car_make"
         const val EXTRA_CAR_MODEL = "car_model"
         const val EXTRA_CAR_YEAR = "car_year"
         const val EXTRA_CAR_VEHICLE_ID = "car_vehicle_id"
-        private const val KNOWN_COMMANDS = "start, stop, performance, vehicle, identity"
+        private const val KNOWN_COMMANDS = "start, stop, performance, vehicle, identity, tires"
         private const val MAX_EXTRA_CHARS = 120
 
         /**
@@ -119,6 +120,7 @@ class AutomationReceiver : BroadcastReceiver() {
                 describe(intent, "gear", "parking_brake", "driving_status", "ts"),
             )
             COMMAND_IDENTITY -> lateIdentity(context, intent)
+            COMMAND_TIRES -> checkTires(context)
             null -> Log.w(TAG, "Authenticated but ignored: no '$EXTRA_COMMAND' extra. Expected one of $KNOWN_COMMANDS.")
             else -> Log.w(TAG, "Authenticated but ignored: unknown command \"$command\". Expected one of $KNOWN_COMMANDS.")
         }
@@ -193,6 +195,15 @@ class AutomationReceiver : BroadcastReceiver() {
             return
         }
         dispatch(context, DriveLoggingService.performanceModeIntent(context, requested!!), "performance $requested")
+    }
+
+    /** On-demand tire module read on the live session; results land in the session events. */
+    private fun checkTires(context: Context) {
+        if (!sessionIsLive()) {
+            Log.i(TAG, "tires ignored: no session is running.")
+            return
+        }
+        dispatch(context, DriveLoggingService.checkTiresIntent(context), "tires")
     }
 
     /**
