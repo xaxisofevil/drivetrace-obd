@@ -72,3 +72,29 @@ populate sensibly before trusting it on the road.
 and `sweep` walks a range of Mode 22 data identifiers on one module. Replies are logged
 verbatim to `probe_out/*.jsonl`. Only read services leave the tool (see `READ_ONLY_SERVICES`
 in `probe.py`). Run it parked with the ignition on and the phone disconnected from the adapter.
+
+## vLinker FD first-day runbook
+
+Pair the adapter in Windows (the Bluetooth 3.0 entry, likely named "vLinker FD"; try PIN 1234 if
+asked). Find its outgoing COM port with `python -m pc_logger.probe list-ports` and the COM Ports tab
+of Bluetooth settings. Car parked, ignition on, phone disconnected from the adapter. Run from the
+repo root, replacing COM10:
+
+    python -m pc_logger.vlinker selftest --port COM10
+    python -m pc_logger.vlinker modules --port COM10
+    python -m pc_logger.probe candidates --port COM10 --bus ms
+    python -m pc_logger.vlinker dtc --port COM10 --ms-modules 720,726
+    python -m pc_logger.vlinker sniff --port COM10 --bus ms --seconds 60
+
+In `selftest`, check that `adapter.stn` is true and `ms_select.verified` is true. Pass the MS-CAN IDs
+that `modules` lists to `--ms-modules`. If `candidates` finds nothing, sweep a module that answered:
+`python -m pc_logger.probe sweep --port COM10 --bus ms --module 720 --start 2A00 --end 2AFF`.
+All of the above is read-only. Output lands in `probe_out/`.
+
+Clearing codes writes to the car and is a separate tool:
+`python -m pc_logger.clear_dtcs --port COM10 --clear`. It saves the codes and asks you to type CLEAR.
+Mode 04 also resets fuel trims and readiness monitors, which would disturb the fuel-trim
+investigation.
+
+Unverified until run on the adapter: the MS-CAN preset number, STPRS wording, silent monitoring
+support, and whether the OBD port carries MS-CAN traffic on this car.

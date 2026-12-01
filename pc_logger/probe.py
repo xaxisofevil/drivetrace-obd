@@ -16,6 +16,8 @@ classic-Bluetooth ELM327 takes one client.
     python -m pc_logger.probe discover   --port COM5
     python -m pc_logger.probe candidates --port COM5 [--discovery probe_out/discover-....jsonl]
     python -m pc_logger.probe sweep      --port COM5 --module 720 --start F000 --end F1FF
+
+Add --bus ms to any of the last three to run on MS-CAN (vLinker FD or other STN-style adapter).
 """
 
 from __future__ import annotations
@@ -28,6 +30,7 @@ import time
 from pathlib import Path
 
 from .elm import initialize
+from .stn import identify_adapter, restore, select_ms_can
 from .transport import ObdTimeoutError, SerialTransport, list_com_ports
 
 # Mode 22 read, 3E tester present, 19 read DTC, 01/03/07/09/0A the standard OBD reads.
@@ -62,6 +65,7 @@ class Probe:
         self.t = transport
         self.out = out_path.open("a", encoding="utf-8")
         self.count = 0
+        self.bus = "hs"
 
     def close(self) -> None:
         self.out.close()
@@ -73,6 +77,15 @@ class Probe:
         for cmd in ("ATH1", "ATAT0", "ATST40", "ATCAF1"):
             self.t.send_command(cmd, timeout_s=3.0)
         return protocol
+
+    def use_ms_can(self) -> dict:
+        """Call after setup(). Raises when the adapter cannot be confirmed on MS-CAN."""
+        info = identify_adapter(self.t)
+        selected = select_ms_can(self.t, info)
+        if selected is None:
+            raise RuntimeError(f"adapter cannot select MS-CAN (STI={info['sti']!r})")
+        self.bus = "ms"
+        return selected
 
     def _log(self, record: dict) -> None:
         self.out.write(json.dumps(record) + "\n")
@@ -90,6 +103,7 @@ class Probe:
             raw, latency_ms = "", -1
         record = {
             "ts": time.time(),
+            "bus": self.bus,
             "header": header,
             "request": request_hex,
             "raw": raw,
@@ -194,6 +208,7 @@ def main(argv: list[str] | None = None) -> int:
     for name in ("discover", "candidates", "sweep"):
         s = sub.add_parser(name)
         s.add_argument("--port", required=True)
+        s.add_argument("--bus", choices=("hs", "ms"), default="hs", help="ms needs an STN-style adapter")
         if name == "candidates":
             s.add_argument("--discovery", help="JSONL from a previous discover run")
         if name == "sweep":
@@ -213,6 +228,8 @@ def main(argv: list[str] | None = None) -> int:
     probe = Probe(transport, out_path)
     try:
         print("protocol:", probe.setup())
+        if args.bus == "ms":
+            print("MS-CAN:", probe.use_ms_can())
         if args.cmd == "discover":
             found = probe.discover()
             print("answering request IDs:", ", ".join(found) or "none")
@@ -223,6 +240,7 @@ def main(argv: list[str] | None = None) -> int:
             probe.sweep(args.module.upper(), int(args.start, 16), int(args.end, 16))
         print(f"{probe.count} requests logged to {out_path}")
     finally:
+        restore(transport)
         probe.close()
         transport.close()
     return 0

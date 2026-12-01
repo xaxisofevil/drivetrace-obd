@@ -49,6 +49,21 @@ class SerialTransport:
     def is_connected(self) -> bool:
         return self._conn is not None and self._conn.is_open
 
+    def write(self, data: bytes) -> None:
+        """Raw write, for monitor mode, which streams without a '>' prompt."""
+        if self._conn is None:
+            raise ObdTimeoutError("Not connected")
+        self._conn.write(data)
+
+    def read_available(self) -> bytes:
+        if self._conn is None:
+            raise ObdTimeoutError("Not connected")
+        waiting = self._conn.in_waiting
+        if not waiting:
+            time.sleep(0.005)
+            return b""
+        return self._conn.read(waiting)
+
     def send_command(self, command: str, timeout_s: float | None = None) -> tuple[str, int]:
         """Sends one AT/PID command, reads until the '>' prompt. Returns
         (cleaned_response_text, latency_ms). One command in flight at a
