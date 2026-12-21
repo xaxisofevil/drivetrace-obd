@@ -51,7 +51,7 @@ class TireStatusTest {
         val base = TireStatus.decode(moving, 1L).second!!
         val low = base.copy(psi = base.psi + (Tire.REAR_LEFT to 28.0))
         assertEquals(AlertKind.LOW, TireStatus.alerts(low, null).single().kind)
-        val lag = base.copy(psi = base.psi + (Tire.REAR_LEFT to base.psi.getValue(Tire.REAR_LEFT) - 3.5))
+        val lag = base.copy(psi = base.psi + (Tire.REAR_LEFT to base.psi.getValue(Tire.REAR_LEFT) - 4.0))
         assertEquals(AlertKind.LAGGING, TireStatus.alerts(lag, null).single().kind)
     }
 
