@@ -285,8 +285,11 @@ class DriveLoggingService : Service() {
         try {
             insertSessionEvent("TPMS", "INFO", "tire check started")
             val replies = TpmsReader.read({ raw.ask(it) }, info) { insertSessionEvent("TPMS", "INFO", it) }
-            for (reply in replies.filter { it.raw.isNotBlank() && "NO DATA" !in it.raw }) {
-                insertSessionEvent("TPMS", "INFO", "${reply.bus} ${reply.header} ${reply.request} raw=${reply.raw}")
+            // Silent requests are logged too, so an empty bus shows up as a result and not a gap.
+            for (reply in replies) {
+                val silent = reply.raw.isBlank() || "NO DATA" in reply.raw.uppercase()
+                val text = if (silent) "silent" else "raw=${reply.raw}"
+                insertSessionEvent("TPMS", "INFO", "${reply.bus} ${reply.header} ${reply.request} $text")
             }
             val summary = "${replies.count { it.positive }} of ${replies.size} tire requests answered with data"
             insertSessionEvent("TPMS", "INFO", summary)
