@@ -111,6 +111,9 @@ class AutomationReceiver : BroadcastReceiver() {
             return
         }
 
+        // Any command may name the caller that wants tire answers and alerts.
+        TireNotifier.rememberCaller(context, intent)
+
         when (command) {
             COMMAND_START -> startLogging(context, intent)
             COMMAND_STOP -> stopLogging(context, intent)
@@ -201,6 +204,7 @@ class AutomationReceiver : BroadcastReceiver() {
     private fun checkTires(context: Context) {
         if (!sessionIsLive()) {
             Log.i(TAG, "tires ignored: no session is running.")
+            TireNotifier.answerFromStore(context, "No logging session is running, so the tires cannot be checked now.")
             return
         }
         dispatch(context, DriveLoggingService.checkTiresIntent(context), "tires")
