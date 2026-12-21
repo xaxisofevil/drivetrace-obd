@@ -22,6 +22,9 @@ object TireNotifier {
     private const val KEY_PACKAGE = "reply_package"
     private const val KEY_ACTION = "reply_action"
 
+    /** The caller truncates near 600 characters; stay under it. */
+    private const val MAX_MESSAGE_CHARS = 600
+
     const val EXTRA_REPLY_PACKAGE = "reply_package"
     const val EXTRA_REPLY_ACTION = "reply_action"
 
@@ -58,7 +61,7 @@ object TireNotifier {
         val intent = Intent(action).setPackage(pkg)
             .putExtra("status", status)
             .putExtra("reason", reason)
-            .putExtra("message", message)
+            .putExtra("message", message.take(MAX_MESSAGE_CHARS))
             .putExtra("alerts", alerts.joinToString("; ") { "${it.tire.name}:${it.kind.name}" })
         if (reading != null) {
             intent.putExtra("age_s", ((System.currentTimeMillis() - reading.atMs) / 1000L).toString())
