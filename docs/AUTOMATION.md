@@ -51,7 +51,7 @@ stop. Every extra is a String; all are optional, and anything unrecognised is ig
 | `start` | `trigger` (`gear`, `link`), `gear`, `car_make`, `car_model`, `car_year`, `car_vehicle_id`, `mode` | Starts a session. The car named by `car_*` overrides the Setup screen's vehicle and is added to the known-cars registry if new. Everything is recorded in a `SESSION_START` event. |
 | `stop` | `trigger` (`gear`, `link`, `deadman`), `gear` | Stops the session. Recorded in a `SESSION_STOP` event. |
 | `identity` | `car_make`, `car_model`, `car_year`, `car_vehicle_id`, `head_unit_make`, `head_unit_model`, `head_unit_sw`, `ts` | Identity that arrived after the start. Updates the registry; logged as an `IDENTITY` event, as a WARNING if the car resolves to a different profile than the one polling. |
-| `tires` | none | Tries the tire pressure requests on HS-CAN and, with an STN-style adapter, MS-CAN. Polling pauses for a few seconds and the adapter is reset afterwards. Raw replies are logged as `TPMS` events. No request is confirmed for this car and no pressure is decoded. Ignored without a running Mazda session. |
+| `tires` | none | Checks the four tires and answers the caller (see "Tire replies"). Polling pauses for a few seconds and the adapter is reset afterwards. Without a running Mazda session the answer is the last stored reading. |
 | `vehicle` | `gear`, `parking_brake`, `driving_status`, `ts` | Logged as a `VEHICLE_STATE` event on the running session. Dropped when no session is live. |
 
 Choosing the profile from `car_*`: an existing registry entry (matched on `car_vehicle_id`, else
@@ -64,6 +64,28 @@ entry, reassigns a car to another profile (effective from its next start) and re
 A session that never connects to the adapter within three minutes ends itself with
 completion status `NO_OBD` (and a `NO_OBD` event), so a start fired on a day the adapter is not
 in the car does not retry forever.
+
+### Tire replies
+
+Any command may carry `reply_package` and `reply_action` (Strings). DriveTrace remembers the last pair
+and sends explicit broadcasts to it: an answer to each `tires` command, and an unprompted warning when
+a tire is low (under 30 psi), lagging (3 psi under the other three) or falling (1.5 psi down from its
+first reading of the drive; repeated at most every 30 minutes per tire and kind). While driving above
+40 km/h, a check also runs by itself 90 s after moving starts and every 10 minutes; in performance
+mode it is skipped.
+
+| Extra | Value |
+|---|---|
+| `status` | `ok`, `asleep` (sensors not transmitting yet), `silent` (modules did not answer), `no_session` (answer from the stored reading), `alert` |
+| `reason` | `query` or `alert` |
+| `message` | a sentence ready to speak |
+| `alerts` | `TIRE:KIND` pairs separated by `; ` (kinds LOW, LAGGING, FALLING), empty when none |
+| `age_s` | seconds since the reading, when there is one |
+| `psi_front_left`, `psi_front_right`, `psi_rear_right`, `psi_rear_left` | pressure, one decimal |
+| `temp_c_<position>` | temperature in Celsius |
+
+The scale constants (0.2 psi per count, temperature = count minus 40) and the tire order are guesses from
+one drive; they live in `TireScale` and `Tire` in `obd/TireStatus.kt`.
 
 ### Performance mode
 
