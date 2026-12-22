@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -21,7 +22,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 APK = ROOT / "app" / "build" / "outputs" / "apk" / "debug" / "app-debug.apk"
-RELEASES = ROOT / "server" / "app_releases"
+# Same variable the server reads, so a build made in a separate worktree still publishes to the
+# folder the running server serves.
+RELEASES = Path(os.environ.get("DRIVETRACE_RELEASE_DIR", ROOT / "server" / "app_releases"))
 
 
 def main() -> int:
