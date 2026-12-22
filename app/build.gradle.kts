@@ -21,7 +21,12 @@ android {
         applicationId = "com.ericbarone.drivetrace"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
+        // Commit count, so every build from a newer commit outranks the one before it; the update
+        // check in the app compares this number. scripts/publish_apk.py computes the same value.
+        versionCode = runCatching {
+            ProcessBuilder("git", "rev-list", "--count", "HEAD").directory(rootDir).redirectErrorStream(true)
+                .start().inputStream.bufferedReader().readText().trim().toInt()
+        }.getOrDefault(1)
         versionName = "0.1.0"
 
         buildConfigField("String", "INGEST_BASE_URL", "\"${localProperties.getProperty("ingest.baseUrl", "")}\"")

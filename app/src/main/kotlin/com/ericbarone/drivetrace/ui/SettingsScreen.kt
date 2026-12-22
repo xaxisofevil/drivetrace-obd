@@ -26,16 +26,19 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.window.Dialog
+import kotlinx.coroutines.launch
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.clickable
 import com.ericbarone.drivetrace.obd.VehicleProfile
 import com.ericbarone.drivetrace.service.AutomationReceiver
 import com.ericbarone.drivetrace.service.CarRegistry
+import com.ericbarone.drivetrace.update.AppUpdater
 import com.ericbarone.drivetrace.ui.theme.Ash
 import com.ericbarone.drivetrace.ui.components.Caption
 import com.ericbarone.drivetrace.ui.components.HeaderBar
@@ -144,6 +147,10 @@ fun SettingsScreen(onBack: () -> Unit) {
             Spacer(Modifier.height(Space.xs))
             SectionLabel("Known cars")
             KnownCarsSection()
+
+            Spacer(Modifier.height(Space.xs))
+            SectionLabel("Updates")
+            UpdatesRow()
 
             Spacer(Modifier.height(Space.xs))
             SectionLabel("Automation")
@@ -401,5 +408,39 @@ private fun copyAutomationToken(context: Context, token: String) {
     // Android 13 shows its own copy confirmation, and a Toast on top of it is a duplicate.
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
         Toast.makeText(context, "Automation token copied", Toast.LENGTH_SHORT).show()
+    }
+}
+
+/**
+ * Installed build, the update state and the two actions. The update is downloaded and verified in
+ * the background; installing is always a tap, refused while a logging session runs.
+ */
+@Composable
+private fun UpdatesRow() {
+    val context = LocalContext.current
+    val type = LocalReadoutType.current
+    val scope = rememberCoroutineScope()
+    val update by AppUpdater.state.collectAsState()
+    InstrumentPanel(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = Space.lg, vertical = Space.md),
+    ) {
+        Text("Installed build ${AppUpdater.installedVersion(context)}", style = type.small, color = Mist, maxLines = 1)
+        if (update.message.isNotBlank()) Text(update.message, style = type.unit, color = Slate, maxLines = 3)
+        Spacer(Modifier.height(Space.sm))
+        Row(horizontalArrangement = Arrangement.spacedBy(Space.md)) {
+            SecondaryAction(
+                text = "Check now",
+                onClick = { scope.launch { AppUpdater.checkAndDownload(context, force = true) } },
+                minHeight = Space.compactTarget,
+            )
+            if (update.ready) {
+                SecondaryAction(
+                    text = "Install update",
+                    onClick = { AppUpdater.install(context) },
+                    minHeight = Space.compactTarget,
+                )
+            }
+        }
     }
 }

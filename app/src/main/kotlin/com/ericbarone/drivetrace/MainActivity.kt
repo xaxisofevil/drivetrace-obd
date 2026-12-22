@@ -9,6 +9,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import com.ericbarone.drivetrace.update.AppUpdater
+import kotlinx.coroutines.launch
 import com.ericbarone.drivetrace.obd.VehicleProfile
 import com.ericbarone.drivetrace.service.BackfillRetryWorker
 import com.ericbarone.drivetrace.service.DriveLoggingService
@@ -28,6 +31,8 @@ import com.ericbarone.drivetrace.ui.theme.DriveTraceTheme
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Quiet daily check; downloads a newer build and leaves the install to a tap in Settings.
+        lifecycleScope.launch { AppUpdater.checkAndDownload(applicationContext, force = false) }
         // Opportunistic: catches anything stranded from a previous run (app killed before a
         // failed backfill could retry, phone rebooted, etc.) every time the app is opened, on
         // top of WorkManager's own network-regained retries. Cheap and safe to call every launch,

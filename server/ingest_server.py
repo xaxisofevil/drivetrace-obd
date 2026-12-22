@@ -18,6 +18,7 @@ server/README.md), never commit it.
 
 from __future__ import annotations
 
+import json
 import os
 import threading
 from pathlib import Path
@@ -26,12 +27,15 @@ from typing import Optional
 import duckdb
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from . import analysis_worker, dashboard_stats
 
 DB_PATH = Path(os.environ.get("DRIVETRACE_DB_PATH", Path(__file__).resolve().parent / "drivetrace.duckdb"))
 EXPECTED_TOKEN = os.environ.get("DRIVETRACE_INGEST_TOKEN")
+# Where scripts/publish_apk.py leaves the app update: latest.json plus the APK it names.
+RELEASE_DIR = Path(os.environ.get("DRIVETRACE_RELEASE_DIR", Path(__file__).resolve().parent / "app_releases"))
 
 app = FastAPI(title="DriveTrace ingest server")
 
@@ -472,6 +476,30 @@ def dashboard_summary(refresh: bool = False):
     "get me the latest" reload; omit it for the normal cached path.
     """
     return dashboard_stats.compute_summary(_conn, _db_lock, force=refresh)
+
+
+def _latest_release() -> dict:
+    meta = RELEASE_DIR / "latest.json"
+    if not meta.is_file():
+        raise HTTPException(status_code=404, detail="no app release published")
+    return json.loads(meta.read_text(encoding="utf-8"))
+
+
+@app.get("/app/update", dependencies=[Depends(_require_auth)])
+def app_update_info():
+    """Newest published app build: versionCode, versionName, sha256, size. The app compares
+    versionCode with its own and downloads /app/update/apk when this one is higher."""
+    info = _latest_release()
+    return {k: info[k] for k in ("versionCode", "versionName", "sha256", "size")}
+
+
+@app.get("/app/update/apk", dependencies=[Depends(_require_auth)])
+def app_update_apk():
+    info = _latest_release()
+    path = RELEASE_DIR / Path(info["apk"]).name  # name only, never a path from the file
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="release file missing")
+    return FileResponse(path, media_type="application/vnd.android.package-archive", filename=path.name)
 
 
 @app.get("/health")
