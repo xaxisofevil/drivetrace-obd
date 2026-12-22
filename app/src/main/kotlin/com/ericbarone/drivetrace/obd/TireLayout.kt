@@ -79,10 +79,16 @@ data class TireLayout(
             Position.values().joinToString(",") { "${it.name}=${tireAt.getValue(it)}" } + ";$followsSensor;$verified"
 
     companion object {
-        /** A guess: slots in DID order are front left, front right, rear right, rear left. */
+        /**
+         * Slots in DID order are rear right, front right, rear left, front left. Inferred from a
+         * gauge and a deflation test: slot 4 dropped when the front left was let out, slots 2 and 4
+         * run hotter than 1 and 3 (fronts on a front-drive car), and slots 1 and 3 match the rear
+         * right and rear left gauge readings. Slot 2 as front right follows by elimination. Tire
+         * numbers start out equal to slot numbers.
+         */
         val DEFAULT = TireLayout(
-            slotPosition = listOf(Position.FRONT_LEFT, Position.FRONT_RIGHT, Position.REAR_RIGHT, Position.REAR_LEFT),
-            tireAt = mapOf(Position.FRONT_LEFT to 1, Position.FRONT_RIGHT to 2, Position.REAR_RIGHT to 3, Position.REAR_LEFT to 4),
+            slotPosition = listOf(Position.REAR_RIGHT, Position.FRONT_RIGHT, Position.REAR_LEFT, Position.FRONT_LEFT),
+            tireAt = mapOf(Position.REAR_RIGHT to 1, Position.FRONT_RIGHT to 2, Position.REAR_LEFT to 3, Position.FRONT_LEFT to 4),
             followsSensor = false,
             verified = false,
         )

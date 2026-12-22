@@ -108,19 +108,19 @@ class TireStatusTest {
 
     @Test fun forwardCrossMovesFrontsBackAndRearsAcross() {
         val rotated = TireLayout.DEFAULT.rotated(RotationPattern.FORWARD_CROSS)
-        // Defaults: FL=1 FR=2 RR=3 RL=4.
-        assertEquals(1, rotated.tireAt.getValue(Position.REAR_LEFT))
+        // Defaults: RR=1 FR=2 RL=3 FL=4.
+        assertEquals(4, rotated.tireAt.getValue(Position.REAR_LEFT))
         assertEquals(2, rotated.tireAt.getValue(Position.REAR_RIGHT))
-        assertEquals(4, rotated.tireAt.getValue(Position.FRONT_RIGHT))
-        assertEquals(3, rotated.tireAt.getValue(Position.FRONT_LEFT))
+        assertEquals(3, rotated.tireAt.getValue(Position.FRONT_RIGHT))
+        assertEquals(1, rotated.tireAt.getValue(Position.FRONT_LEFT))
         // The module relearns by default, so the slot keeps its corner and the tire under it changes.
-        assertEquals(Position.FRONT_LEFT, rotated.positionOf(Tire.SLOT_1))
-        assertEquals(3, rotated.tireNumber(Tire.SLOT_1))
+        assertEquals(Position.REAR_RIGHT, rotated.positionOf(Tire.SLOT_1))
+        assertEquals(2, rotated.tireNumber(Tire.SLOT_1))
     }
 
     @Test fun sensorFollowingModuleMovesTheLabel() {
         val rotated = TireLayout.DEFAULT.copy(followsSensor = true).rotated(RotationPattern.FORWARD_CROSS)
-        assertEquals(Position.REAR_LEFT, rotated.positionOf(Tire.SLOT_1))
+        assertEquals(Position.FRONT_LEFT, rotated.positionOf(Tire.SLOT_1))
         assertEquals(1, rotated.tireNumber(Tire.SLOT_1))
     }
 
