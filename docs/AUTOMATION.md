@@ -69,8 +69,10 @@ in the car does not retry forever.
 
 Any command may carry `reply_package` and `reply_action` (Strings). DriveTrace remembers the last pair
 and sends explicit broadcasts to it: an answer to each `tires` command, and an unprompted warning when
-a tire is low (under 30 psi), lagging (3 psi under the other three) or falling (1.5 psi down from its
-first reading of the drive; repeated at most every 30 minutes per tire and kind). While driving above
+a tire is low (under 30 psi), lagging (3 psi under the other three), falling (1.5 psi down from its
+first reading of the drive), hot (12 C above the others) or slow-leaking (about 1 psi a week or more over
+the last weeks; checked once per drive). Pressures are compared at 20 C, so warming up is not a fall.
+Alerts repeat at most every 30 minutes per tire and kind. While driving above
 40 km/h, a quick read of the tire module (HS-CAN, well under a second) also runs by itself 20 s after
 moving starts and every 30 s; in performance mode it is skipped. A `tires` command uses the same quick
 read. The Logging screen's "Check tire modules" button runs the slower diagnostic that also tries MS-CAN.
@@ -80,13 +82,14 @@ read. The Logging screen's "Check tire modules" button runs the slower diagnosti
 | `status` | `ok`, `asleep` (sensors not transmitting yet), `silent` (modules did not answer), `no_session` (answer from the stored reading), `alert` |
 | `reason` | `query` or `alert` |
 | `message` | a sentence ready to speak |
-| `alerts` | `TIRE:KIND` pairs separated by `; ` (kinds LOW, LAGGING, FALLING), empty when none |
+| `alerts` | `POSITION:KIND` pairs separated by `; ` (positions FRONT_LEFT, FRONT_RIGHT, REAR_RIGHT, REAR_LEFT; kinds LOW, LAGGING, FALLING, HOT, SLOW_LEAK), empty when none |
 | `age_s` | seconds since the reading, when there is one |
 | `psi_front_left`, `psi_front_right`, `psi_rear_right`, `psi_rear_left` | pressure, one decimal |
 | `temp_c_<position>` | temperature in Celsius |
 
-The scale constants (0.2 psi per count, temperature = count minus 40) and the tire order are guesses from
-one drive; they live in `TireScale` and `Tire` in `obd/TireStatus.kt`.
+The scale (0.2 psi per count, temperature = count minus 40) and the slot-to-corner order are guesses until
+Settings > Tires > "Calibrate from a gauge" replaces them. Rotations are recorded there (forward cross by
+default); positions in these extras follow that layout.
 
 ### Performance mode
 
