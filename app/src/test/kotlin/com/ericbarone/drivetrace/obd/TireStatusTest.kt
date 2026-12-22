@@ -85,9 +85,10 @@ class TireStatusTest {
     @Test fun hotTireIsCalled() {
         val base = TireStatus.decode(moving, 1L).second!!
         val hot = base.copy(tempC = base.tempC + (Tire.SLOT_3 to base.tempC.getValue(Tire.SLOT_3) + 15.0))
-        val alert = TireStatus.alerts(hot, null).single()
-        assertEquals(AlertKind.HOT, alert.kind)
-        assertEquals(Tire.SLOT_3, alert.tire)
+        // The hot tire also reads low once corrected to 20 C, so more than one alert is right.
+        val alerts = TireStatus.alerts(hot, null)
+        assertTrue(alerts.any { it.kind == AlertKind.HOT && it.tire == Tire.SLOT_3 })
+        assertTrue(alerts.all { it.tire == Tire.SLOT_3 })
     }
 
     @Test fun storeRoundTrips() {
