@@ -71,8 +71,9 @@ Any command may carry `reply_package` and `reply_action` (Strings). DriveTrace r
 and sends explicit broadcasts to it: an answer to each `tires` command, and an unprompted warning when
 a tire is low (under 30 psi), lagging (3 psi under the other three) or falling (1.5 psi down from its
 first reading of the drive; repeated at most every 30 minutes per tire and kind). While driving above
-40 km/h, a check also runs by itself 90 s after moving starts and every 10 minutes; in performance
-mode it is skipped.
+40 km/h, a quick read of the tire module (HS-CAN, well under a second) also runs by itself 20 s after
+moving starts and every 30 s; in performance mode it is skipped. A `tires` command uses the same quick
+read. The Logging screen's "Check tire modules" button runs the slower diagnostic that also tries MS-CAN.
 
 | Extra | Value |
 |---|---|
