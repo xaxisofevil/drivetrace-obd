@@ -59,6 +59,9 @@ import com.ericbarone.drivetrace.export.computeTripSummary
 import com.ericbarone.drivetrace.export.formatDuration
 import com.ericbarone.drivetrace.export.reportSource
 import com.ericbarone.drivetrace.obd.MeasurementSample
+import com.ericbarone.drivetrace.obd.Tire
+import com.ericbarone.drivetrace.obd.TireOutcome
+import com.ericbarone.drivetrace.obd.TireStatus
 import com.ericbarone.drivetrace.service.ConnectionState
 import com.ericbarone.drivetrace.service.LoggingUiState
 import com.ericbarone.drivetrace.service.TriState
@@ -521,6 +524,7 @@ private fun ColumnScope.LiveBody(
     }
 
     if (status.tireCheckAvailable) {
+        TiresCard(status, nowMs)
         SecondaryAction(
             text = "Check tire modules",
             onClick = onCheckTires,
@@ -1165,4 +1169,49 @@ internal fun share(context: Context, file: File, mimeType: String, title: String
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     context.startActivity(Intent.createChooser(intent, title))
+}
+
+/**
+ * Four tire pressures with the reading's age. Shows the last stored reading the moment a session
+ * starts; the sensors only transmit while the car is moving, so parked it stays on that reading
+ * and says so. The pressure scale is a guess (see TireScale), so the figures are provisional.
+ */
+@Composable
+private fun TiresCard(status: LoggingUiState, nowMs: Long) {
+    val reading = status.tireReading
+    val flagged = status.tireAlerts.map { it.tire }.toSet()
+    Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+        Text("TIRES (psi, provisional scale)", style = MaterialTheme.typography.labelMedium, color = Mist)
+        if (reading == null) {
+            Text(
+                "No reading yet. The sensors report once the car is moving.",
+                style = MaterialTheme.typography.bodyMedium, color = Mist,
+            )
+        } else {
+            for (pair in listOf(listOf(Tire.FRONT_LEFT, Tire.FRONT_RIGHT), listOf(Tire.REAR_LEFT, Tire.REAR_RIGHT))) {
+                Row(horizontalArrangement = Arrangement.spacedBy(Space.lg)) {
+                    for (tire in pair) {
+                        Text(
+                            "${tire.spoken.split(' ').joinToString("") { it.take(1).uppercase() }}  ${TireStatus.fmt(reading.psi.getValue(tire))}",
+                            style = LocalReadoutType.current.mono,
+                            color = if (tire in flagged) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+            val ageMin = ((nowMs - reading.atMs) / 60_000L).coerceAtLeast(0)
+            val age = if (ageMin < 1) "just now" else "$ageMin min ago"
+            val note = when {
+                status.tireAlerts.isNotEmpty() -> status.tireAlerts.joinToString("; ") { it.detail }
+                status.tireOutcome == TireOutcome.ASLEEP -> "Sensors asleep until the car moves; showing the last reading."
+                else -> "Read $age"
+            }
+            Text(
+                if (status.tireAlerts.isNotEmpty()) "$note ($age)" else note,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (status.tireAlerts.isNotEmpty()) MaterialTheme.colorScheme.error else Mist,
+            )
+        }
+    }
 }

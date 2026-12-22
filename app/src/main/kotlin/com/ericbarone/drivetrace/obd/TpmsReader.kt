@@ -21,6 +21,25 @@ object TpmsReader {
         "751" to listOf("C901"),
     )
 
+    /**
+     * Quick read of module 720's four pressures and four temperatures on the bus the adapter is
+     * already on (HS-CAN): headers on, one reply filter, eight single-frame requests, then headers
+     * off, the filter cleared and the request header put back to [restoreHeader]. Takes well under
+     * a second, so it can run between polls. The caller resets the adapter if this throws.
+     */
+    suspend fun readModule720(ask: Ask, restoreHeader: String): List<TpmsReply> {
+        val replies = mutableListOf<TpmsReply>()
+        try {
+            for (command in listOf("ATH1", "ATSH720", "ATCRA728")) ask(command)
+            for (tire in Tire.values()) for (did in listOf(tire.pressureDid, tire.tempDid)) {
+                replies += TpmsReply("HS", "720", request(did), ask(request(did)))
+            }
+        } finally {
+            for (command in listOf("ATH0", "ATCRA", "ATSH$restoreHeader")) ask(command)
+        }
+        return replies
+    }
+
     fun request(did: String): String {
         require(Regex("[0-9A-F]{4}").matches(did)) { "not a data identifier: $did" }
         return "22$did"

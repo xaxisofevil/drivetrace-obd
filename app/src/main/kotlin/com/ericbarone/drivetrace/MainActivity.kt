@@ -74,7 +74,7 @@ class MainActivity : ComponentActivity() {
                                 DriveLoggingService.performanceModeIntent(this, if (on) "on" else "off"),
                             )
                         },
-                        onCheckTires = { startService(DriveLoggingService.checkTiresIntent(this)) },
+                        onCheckTires = { startService(DriveLoggingService.checkTiresIntent(this, full = true)) },
                     )
                     // Ahead of the logbook branch, and `showHistory` deliberately stays true
                     // underneath, so Back off this screen lands on the list that opened it.

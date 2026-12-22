@@ -207,7 +207,7 @@ class AutomationReceiver : BroadcastReceiver() {
             TireNotifier.answerFromStore(context, "No logging session is running, so the tires cannot be checked now.")
             return
         }
-        dispatch(context, DriveLoggingService.checkTiresIntent(context), "tires")
+        dispatch(context, DriveLoggingService.checkTiresIntent(context, full = false), "tires")
     }
 
     /**

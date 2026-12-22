@@ -1,6 +1,9 @@
 package com.ericbarone.drivetrace.service
 
 import com.ericbarone.drivetrace.obd.MeasurementSample
+import com.ericbarone.drivetrace.obd.TireAlert
+import com.ericbarone.drivetrace.obd.TireOutcome
+import com.ericbarone.drivetrace.obd.TireReading
 import com.ericbarone.drivetrace.streaming.AnalysisSummary
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -43,6 +46,10 @@ data class LoggingUiState(
     val tireCheckAvailable: Boolean = false,
     /** Progress or outcome of the last on-demand tire check; blank until one is asked for. */
     val tireCheckMessage: String = "",
+    /** Latest decoded tire reading (the stored one at session start), its outcome and alerts. */
+    val tireReading: TireReading? = null,
+    val tireOutcome: TireOutcome? = null,
+    val tireAlerts: List<TireAlert> = emptyList(),
     /**
      * The most recent sample from every PID that has answered this session, keyed on
      * `canonicalName` (the real strings, see docs/DATA_SCHEMA.md). This is what makes a live

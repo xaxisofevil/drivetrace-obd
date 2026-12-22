@@ -80,15 +80,15 @@ class DriveLoggingService : Service() {
         const val EXTRA_NOTES = "notes"
         const val EXTRA_START_PERFORMANCE = "start_performance"
         const val EXTRA_PERFORMANCE_MODE = "performance_mode"
+        const val EXTRA_FULL_TIRE_CHECK = "full_tire_check"
         const val EXTRA_START_DETAILS = "start_details"
         const val EXTRA_STOP_DETAILS = "stop_details"
         const val ACTION_RECORD_EVENT = "com.ericbarone.drivetrace.action.RECORD_EVENT"
-        // Automatic tire checks: only above 40 km/h (about 25 mph, where the sensors are awake),
-        // 90 s after moving starts, then every 10 min; 2 min when the last try found them asleep.
+        // Automatic quick tire reads: only above 40 km/h (about 25 mph, where the sensors are
+        // awake), 20 s after moving starts, then every 30 s.
         private const val AUTO_TIRE_MIN_KMH = 40.0
-        private const val AUTO_TIRE_SETTLE_MS = 90_000L
-        private const val AUTO_TIRE_INTERVAL_MS = 10 * 60_000L
-        private const val AUTO_TIRE_RETRY_MS = 2 * 60_000L
+        private const val AUTO_TIRE_SETTLE_MS = 20_000L
+        private const val AUTO_TIRE_INTERVAL_MS = 30_000L
         private const val AUTO_TIRE_REALERT_MS = 30 * 60_000L
 
         const val ACTION_CHECK_TIRES = "com.ericbarone.drivetrace.action.CHECK_TIRES"
@@ -140,8 +140,12 @@ class DriveLoggingService : Service() {
                 putExtra(EXTRA_PERFORMANCE_MODE, mode)
             }
 
-        fun checkTiresIntent(context: Context): Intent =
-            Intent(context, DriveLoggingService::class.java).apply { action = ACTION_CHECK_TIRES }
+        /** [full] runs the slower diagnostic that also tries MS-CAN; without it a quick HS-CAN read. */
+        fun checkTiresIntent(context: Context, full: Boolean = false): Intent =
+            Intent(context, DriveLoggingService::class.java).apply {
+                action = ACTION_CHECK_TIRES
+                putExtra(EXTRA_FULL_TIRE_CHECK, full)
+            }
 
         /** [notes] is the optional free-text note typed into the Stop dialog. Null from the
          * notification's own Stop action, which has no way to collect one; a null note leaves
@@ -169,6 +173,8 @@ class DriveLoggingService : Service() {
     @Volatile private var tireCheckRequested = false
     // A check asked for by a caller gets an answer broadcast; the automatic ones only alert.
     @Volatile private var tireReplyWanted = false
+    @Volatile private var tireLightRequested = false
+    private var lastTireEventMs = 0L
     // Tire state for this drive. Touched only from the session coroutine.
     private var firstTireReading: TireReading? = null
     private var lastTireCheckMs = 0L
@@ -244,7 +250,7 @@ class DriveLoggingService : Service() {
             )
             ACTION_SET_PERFORMANCE_MODE -> setPerformanceMode(intent.getStringExtra(EXTRA_PERFORMANCE_MODE))
             ACTION_RECORD_EVENT -> recordExternalEvent(intent)
-            ACTION_CHECK_TIRES -> requestTireCheck()
+            ACTION_CHECK_TIRES -> requestTireCheck(intent.getBooleanExtra(EXTRA_FULL_TIRE_CHECK, false))
         }
         return START_NOT_STICKY
     }
@@ -289,13 +295,13 @@ class DriveLoggingService : Service() {
     }
 
     /** Queues a tire check; the session coroutine runs it between two polls. */
-    private fun requestTireCheck() {
+    private fun requestTireCheck(full: Boolean) {
         if (sessionJob == null) return
         if (activeProfile != VehicleProfile.MAZDA_6_2020) {
             logSessionEvent("TPMS", "INFO", "tire check ignored: no candidate requests for this car")
             return
         }
-        tireCheckRequested = true
+        if (full) tireCheckRequested = true else tireLightRequested = true
         tireReplyWanted = true
         LoggingStatus.state.value = LoggingStatus.state.value.copy(tireCheckMessage = "Tire check queued")
     }
@@ -330,7 +336,7 @@ class DriveLoggingService : Service() {
     /** Asks for a tire check while driving, once the car has been moving long enough for the sensors
      * to be awake. Skipped in performance mode so fast logging is not interrupted. */
     private fun scheduleAutomaticTireCheck() {
-        if (activeProfile != VehicleProfile.MAZDA_6_2020 || performanceMode || tireCheckRequested) return
+        if (activeProfile != VehicleProfile.MAZDA_6_2020 || performanceMode || tireCheckRequested || tireLightRequested) return
         val now = SystemClock.elapsedRealtime()
         val kmh = LoggingStatus.state.value.latestValues["Vehicle Speed"]?.valueNumeric ?: 0.0
         if (kmh < AUTO_TIRE_MIN_KMH) {
@@ -338,9 +344,19 @@ class DriveLoggingService : Service() {
             return
         }
         if (movingSinceMs == 0L) movingSinceMs = now
-        val interval = if (lastTireOutcome != TireOutcome.OK) AUTO_TIRE_RETRY_MS else AUTO_TIRE_INTERVAL_MS
+        val interval = AUTO_TIRE_INTERVAL_MS
         if (now - movingSinceMs >= AUTO_TIRE_SETTLE_MS && (lastTireCheckMs == 0L || now - lastTireCheckMs >= interval)) {
-            tireCheckRequested = true
+            tireLightRequested = true
+        }
+    }
+
+    /** Quick HS-CAN read of the tire module between two polls; resets the adapter if it goes wrong. */
+    private suspend fun lightTireRead(raw: RawElm, restoreHeader: String, restore: suspend () -> Unit) {
+        try {
+            handleTireResult(TpmsReader.readModule720({ raw.ask(it) }, restoreHeader))
+        } catch (e: Exception) {
+            insertSessionEvent("TPMS", "WARNING", "quick tire read failed: ${e.message}")
+            withContext(NonCancellable) { restore() }
         }
     }
 
@@ -357,7 +373,18 @@ class DriveLoggingService : Service() {
             alerts = TireStatus.alerts(reading, firstTireReading)
         }
         val sentence = TireStatus.sentence(outcome, reading, alerts)
-        insertSessionEvent("TPMS", "INFO", "result=$outcome | $sentence")
+        // Quick reads run every 30 s, so a result line is logged only on a caller's request, an
+        // alert, or every 5 minutes.
+        if (tireReplyWanted || alerts.isNotEmpty() || now - lastTireEventMs >= 5 * 60_000L) {
+            lastTireEventMs = now
+            insertSessionEvent("TPMS", "INFO", "result=$outcome | $sentence")
+        }
+        LoggingStatus.state.value = LoggingStatus.state.value.copy(
+            tireReading = reading ?: LoggingStatus.state.value.tireReading,
+            tireOutcome = outcome,
+            tireAlerts = alerts,
+            tireCheckMessage = "",
+        )
         if (tireReplyWanted) {
             tireReplyWanted = false
             TireNotifier.send(applicationContext, outcome.name.lowercase(), "query", reading, alerts, sentence)
@@ -471,9 +498,12 @@ class DriveLoggingService : Service() {
             performanceMode = performanceMode,
             performanceModeAvailable = vehicleProfile.performanceCatalog != null,
             tireCheckAvailable = vehicleProfile == VehicleProfile.MAZDA_6_2020,
+            tireReading = TireNotifier.lastReading(applicationContext),
         )
         tireCheckRequested = false
         tireReplyWanted = false
+        tireLightRequested = false
+        lastTireEventMs = 0L
         firstTireReading = null
         lastTireCheckMs = 0L
         lastTireOutcome = TireOutcome.OK
@@ -602,6 +632,14 @@ class DriveLoggingService : Service() {
                         val scheduler = PidScheduler(
                             betweenPasses = {
                                 scheduleAutomaticTireCheck()
+                                if (tireLightRequested && !tireCheckRequested) {
+                                    tireLightRequested = false
+                                    lightTireRead(raw, if (fastOutput.enabled) "7E0" else "7DF") {
+                                        fastOutput.enabled = false
+                                        elmSession.initialize()
+                                        applyFastPolling()
+                                    }
+                                }
                                 if (tireCheckRequested) {
                                     tireCheckRequested = false
                                     checkTires(raw, adapterInfo) {
