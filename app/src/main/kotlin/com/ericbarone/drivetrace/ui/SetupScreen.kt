@@ -218,7 +218,7 @@ fun SetupScreen(
             if (devices.isEmpty()) {
                 EmptyState(
                     title = "No bonded devices",
-                    body = "Pair your ELM327 adapter in Android's Bluetooth settings first.",
+                    body = "Pair your OBD adapter (for example the vLinker) in Android's Bluetooth settings first.",
                 )
             } else {
                 // weight(1f), not just fillMaxWidth: without a bounded height, this LazyColumn

@@ -578,7 +578,7 @@ class DriveLoggingService : Service() {
 
                         LoggingStatus.state.value = LoggingStatus.state.value.copy(
                             connectionState = ConnectionState.INITIALIZING,
-                            statusMessage = "Initializing ELM327...",
+                            statusMessage = "Initializing OBD adapter...",
                         )
                         val input = transport.inputStream ?: error("No input stream")
                         val output = transport.outputStream ?: error("No output stream")

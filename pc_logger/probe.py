@@ -1,5 +1,5 @@
 """
-Read-only diagnostic probe for an ELM327 on a car's OBD-II port.
+Read-only diagnostic probe for an OBD adapter (ELM327-compatible or STN) on a car's OBD-II port.
 
 Finds which modules answer on the 11-bit CAN bus, tries known candidate requests (TPMS
 first), and optionally sweeps one module's Mode 22 data identifiers. Every request and the
@@ -10,7 +10,7 @@ Read-only is enforced in `_send_uds`: only the services in READ_ONLY_SERVICES ca
 module, so a typo cannot become a write, a routine control or a session change.
 
 Run with the car parked and the ignition on. Disconnect the phone from the adapter first; a
-classic-Bluetooth ELM327 takes one client.
+classic-Bluetooth adapter takes one client.
 
     python -m pc_logger.probe list-ports
     python -m pc_logger.probe discover   --port COM5
@@ -202,7 +202,7 @@ def _load_discovered(path: str | None) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(description="Read-only ELM327 diagnostic probe")
+    p = argparse.ArgumentParser(description="Read-only OBD adapter diagnostic probe")
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("list-ports")
     for name in ("discover", "candidates", "sweep"):

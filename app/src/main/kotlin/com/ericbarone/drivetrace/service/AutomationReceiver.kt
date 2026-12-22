@@ -229,7 +229,7 @@ class AutomationReceiver : BroadcastReceiver() {
             Log.w(
                 TAG,
                 "start ignored: no adapter has ever been selected on this device. Open DriveTrace, " +
-                    "pick the ELM327 adapter on the Setup screen and press Start logging once; " +
+                    "pick the OBD adapter on the Setup screen and press Start logging once; " +
                     "automation reuses that choice from then on.",
             )
             return

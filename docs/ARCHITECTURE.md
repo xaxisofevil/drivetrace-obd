@@ -4,7 +4,7 @@
 
 ```
 app/                    Android app (Kotlin, Jetpack Compose)
-  obd/                    Bluetooth transport, ELM327 init, tiered PID scheduler,
+  obd/                    Bluetooth transport, adapter init (ELM AT commands, STN detection), tiered PID scheduler,
                           per-vehicle PID catalogs (PidCatalog interface +
                           MazdaPidCatalog/SubaruPidCatalog + VehicleProfile),
                           bug-workaround "safe" commands
@@ -44,11 +44,11 @@ blueprint/              The original spec this project was built from.
 ## Data flow for one drive (Android app path)
 
 1. **Setup screen**: pick the vehicle (`VehicleProfile`, persisted as a
-   preference) and the bonded ELM327 adapter (bonded-devices-only, never
+   preference) and the bonded OBD adapter (bonded-devices-only, never
    scans, see blueprint's Bluetooth permission rules; defaults to
    whichever bonded device's name contains "OBD").
 2. **Start Logging** → `DriveLoggingService` starts as a foreground service
-   (`connectedDevice|location` type), connects, runs the ELM327 AT init
+   (`connectedDevice|location` type), connects, runs the ELM AT init
    sequence, reads DTCs/fuel type/supported-PIDs once, then polls the
    selected vehicle's tiered `PidCatalog` continuously.
 3. Every measurement/location/event:

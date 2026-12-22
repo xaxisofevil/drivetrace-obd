@@ -259,7 +259,7 @@ one layer reads them now.
 
 | Key | Type | Meaning |
 |---|---|---|
-| `last_device_address` | string | MAC of the last-used ELM327 adapter |
+| `last_device_address` | string | MAC of the last-used OBD adapter |
 | `vehicle_profile` | string | `VehicleProfile` enum name, picks the PID catalog |
 | `high_contrast_daylight` | bool | Daylight readout boost, default false. Not a light theme; see DESIGN_SYSTEM.md section 3 |
 | `instrument_skin` | string | `SkinId` enum name; an unknown value falls back to the default skin |

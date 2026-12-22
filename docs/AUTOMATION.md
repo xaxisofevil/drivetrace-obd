@@ -108,7 +108,7 @@ plain String extras, like `token`.
 
 ### 1. Start a session from inside the app, once
 
-Open DriveTrace, choose the vehicle and the ELM327 adapter on the Setup screen,
+Open DriveTrace, choose the vehicle and the OBD adapter on the Setup screen,
 and press **Start logging** once (then stop it). That tap is what persists the
 adapter's MAC address, and automation reuses that saved choice rather than
 carrying an address of its own.

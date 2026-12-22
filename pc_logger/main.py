@@ -5,7 +5,7 @@ Usage:
     python -m pc_logger.main --list-ports
     python -m pc_logger.main --port COM5
 
-Connects to a paired ELM327 over its Windows virtual COM port, runs the same
+Connects to a paired OBD adapter (ELM327-compatible or STN, such as the vLinker FD) over its Windows virtual COM port, runs the same
 tiered PID polling as the Android app, and writes samples_long.csv /
 events.csv / metadata.json to ./data/raw/pc_session_<timestamp>/. Press
 Enter to stop; Ctrl+C also works.
@@ -66,7 +66,7 @@ def run_session(port: str, out_dir: Path) -> None:
         while not stop_event.is_set():
             try:
                 transport.connect()
-                print("Connected. Initializing ELM327...")
+                print("Connected. Initializing OBD adapter...")
                 protocol = elm.initialize(transport)
                 writer.protocol = protocol
                 print(f"Protocol: {protocol}")
@@ -148,7 +148,7 @@ def run_session(port: str, out_dir: Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--port", help="COM port the ELM327 is paired on, e.g. COM5")
+    parser.add_argument("--port", help="COM port the OBD adapter is paired on, e.g. COM5")
     parser.add_argument("--list-ports", action="store_true", help="List available COM ports and exit")
     parser.add_argument("--out", type=Path, default=None, help="Output directory (default: data/raw/pc_session_<ts>)")
     args = parser.parse_args()
@@ -156,7 +156,7 @@ def main() -> None:
     if args.list_ports or not args.port:
         ports = list_com_ports()
         if not ports:
-            print("No COM ports found. Pair the ELM327 in Windows Bluetooth settings first.")
+            print("No COM ports found. Pair the OBD adapter in Windows Bluetooth settings first.")
         else:
             print("Available COM ports:")
             for device, desc in ports:

@@ -1,5 +1,5 @@
 """
-Serial transport to a paired ELM327 over its Windows virtual COM port.
+Serial transport to a paired OBD adapter over its Windows virtual COM port.
 
 Windows exposes a Bluetooth Classic SPP device as a plain COM port once
 paired in Bluetooth settings, so this is regular pyserial, no Bluetooth API

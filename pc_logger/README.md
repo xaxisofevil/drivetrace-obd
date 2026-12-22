@@ -1,7 +1,7 @@
 # PC drive logger
 
 A Windows/Python alternative to the Android app: connects to a paired
-ELM327 over its Bluetooth virtual COM port and polls the same tiered PID
+OBD adapter (ELM327-compatible or STN) over its Bluetooth virtual COM port and polls the same tiered PID
 list (see `pids.py`), writing the same `samples_long.csv` / `events.csv` /
 `metadata.json` schema as the app's CSV export, so `scripts/analyze_drive.py`
 works against either logger's output unmodified.
@@ -28,7 +28,7 @@ python -m venv .venv
 
 ## Pair the adapter
 
-Pair the ELM327 in Windows Settings > Bluetooth & devices like any other
+Pair the adapter in Windows Settings > Bluetooth & devices like any other
 Bluetooth device. Windows will assign it a COM port automatically.
 
 ## Run

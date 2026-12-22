@@ -11,11 +11,11 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.util.UUID
 
-/** Standard Bluetooth Classic Serial Port Profile UUID used by every ELM327 clone. */
+/** Standard Bluetooth Classic Serial Port Profile UUID, used by ELM327-style and STN adapters such as the vLinker FD. */
 private val SPP_UUID: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
 
 /**
- * Wraps an RFCOMM socket to a previously bonded ELM327 adapter. We never scan for devices,
+ * Wraps an RFCOMM socket to a previously bonded OBD adapter. We never scan for devices,
  * only connect to ones already paired in Android's Bluetooth settings.
  */
 class BluetoothTransport(private val context: Context) {
