@@ -59,7 +59,10 @@ import com.ericbarone.drivetrace.export.computeTripSummary
 import com.ericbarone.drivetrace.export.formatDuration
 import com.ericbarone.drivetrace.export.reportSource
 import com.ericbarone.drivetrace.obd.MeasurementSample
+import com.ericbarone.drivetrace.obd.Position
 import com.ericbarone.drivetrace.obd.Tire
+import com.ericbarone.drivetrace.obd.TireScale
+import com.ericbarone.drivetrace.service.TireNotifier
 import com.ericbarone.drivetrace.obd.TireOutcome
 import com.ericbarone.drivetrace.obd.TireStatus
 import com.ericbarone.drivetrace.service.ConnectionState
@@ -115,6 +118,7 @@ fun LoggingScreen(
     onNewSession: () -> Unit,
     onSetPerformanceMode: (Boolean) -> Unit,
     onCheckTires: () -> Unit,
+    onScanTireModule: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -248,7 +252,7 @@ fun LoggingScreen(
                 // LoggingUiState still holds from the last sample before Stop was tapped.
                 stopping -> StoppingBody(status.statusMessage)
                 else -> LiveBody(
-                    status, elapsedSeconds, lastSampleAgeSeconds, nowMs, onSetPerformanceMode, onCheckTires,
+                    status, elapsedSeconds, lastSampleAgeSeconds, nowMs, onSetPerformanceMode, onCheckTires, onScanTireModule,
                 )
             }
             Spacer(Modifier.height(Space.sm))
@@ -456,6 +460,7 @@ private fun ColumnScope.LiveBody(
     nowMs: Long,
     onSetPerformanceMode: (Boolean) -> Unit,
     onCheckTires: () -> Unit,
+    onScanTireModule: () -> Unit,
 ) {
     // Table order, not arrival order, so nothing reshuffles under a glance as slow PIDs answer.
     val gauges: List<Pair<PidDisplay, MeasurementSample>> =
@@ -528,6 +533,11 @@ private fun ColumnScope.LiveBody(
         SecondaryAction(
             text = "Check tire modules",
             onClick = onCheckTires,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        SecondaryAction(
+            text = "Scan tire module (while driving)",
+            onClick = onScanTireModule,
             modifier = Modifier.fillMaxWidth(),
         )
         if (status.tireCheckMessage.isNotBlank()) {
@@ -1172,31 +1182,49 @@ internal fun share(context: Context, file: File, mimeType: String, title: String
 }
 
 /**
- * Four tire pressures with the reading's age. Shows the last stored reading the moment a session
- * starts; the sensors only transmit while the car is moving, so parked it stays on that reading
- * and says so. The pressure scale is a guess (see TireScale), so the figures are provisional.
+ * Four tire pressures, each with its temperature small in the corner, and the reading's age. Shows
+ * the last stored reading the moment a session starts; the sensors only transmit while the car is
+ * moving, so parked it stays on that reading and says so. The scale is a guess until calibrated
+ * against a gauge (Settings > Tires), so the figures are provisional until then.
  */
 @Composable
 private fun TiresCard(status: LoggingUiState, nowMs: Long) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val layout = androidx.compose.runtime.remember(status.tireReading) { TireNotifier.layout(context) }
     val reading = status.tireReading
     val flagged = status.tireAlerts.map { it.tire }.toSet()
+    val title = if (layout.verified) "TIRES (psi)" else "TIRES (psi, provisional)"
     Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-        Text("TIRES (psi, provisional scale)", style = MaterialTheme.typography.labelMedium, color = Mist)
+        Text(title, style = MaterialTheme.typography.labelMedium, color = Mist)
         if (reading == null) {
             Text(
                 "No reading yet. The sensors report once the car is moving.",
                 style = MaterialTheme.typography.bodyMedium, color = Mist,
             )
         } else {
-            for (pair in listOf(listOf(Tire.FRONT_LEFT, Tire.FRONT_RIGHT), listOf(Tire.REAR_LEFT, Tire.REAR_RIGHT))) {
+            val rows = listOf(
+                listOf(Position.FRONT_LEFT, Position.FRONT_RIGHT),
+                listOf(Position.REAR_LEFT, Position.REAR_RIGHT),
+            )
+            for (row in rows) {
                 Row(horizontalArrangement = Arrangement.spacedBy(Space.lg)) {
-                    for (tire in pair) {
-                        Text(
-                            "${tire.spoken.split(' ').joinToString("") { it.take(1).uppercase() }}  ${TireStatus.fmt(reading.psi.getValue(tire))}",
-                            style = LocalReadoutType.current.mono,
-                            color = if (tire in flagged) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.weight(1f),
-                        )
+                    for (position in row) {
+                        val slot = Tire.values().first { layout.positionOf(it) == position }
+                        val alert = slot in flagged
+                        Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(
+                                "${position.short}  ${TireStatus.fmt(reading.psi.getValue(slot))}",
+                                style = LocalReadoutType.current.mono,
+                                color = if (alert) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                            )
+                            reading.tempC[slot]?.let {
+                                Text(
+                                    "${TireScale.cToF(it).toInt()}°F",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Mist,
+                                )
+                            }
+                        }
                     }
                 }
             }

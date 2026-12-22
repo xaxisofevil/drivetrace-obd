@@ -81,6 +81,7 @@ class DriveLoggingService : Service() {
         const val EXTRA_START_PERFORMANCE = "start_performance"
         const val EXTRA_PERFORMANCE_MODE = "performance_mode"
         const val EXTRA_FULL_TIRE_CHECK = "full_tire_check"
+        const val ACTION_SCAN_TIRE_MODULE = "com.ericbarone.drivetrace.action.SCAN_TIRE_MODULE"
         const val EXTRA_START_DETAILS = "start_details"
         const val EXTRA_STOP_DETAILS = "stop_details"
         const val ACTION_RECORD_EVENT = "com.ericbarone.drivetrace.action.RECORD_EVENT"
@@ -141,6 +142,9 @@ class DriveLoggingService : Service() {
             }
 
         /** [full] runs the slower diagnostic that also tries MS-CAN; without it a quick HS-CAN read. */
+        fun scanTireModuleIntent(context: Context): Intent =
+            Intent(context, DriveLoggingService::class.java).apply { action = ACTION_SCAN_TIRE_MODULE }
+
         fun checkTiresIntent(context: Context, full: Boolean = false): Intent =
             Intent(context, DriveLoggingService::class.java).apply {
                 action = ACTION_CHECK_TIRES
@@ -174,7 +178,10 @@ class DriveLoggingService : Service() {
     // A check asked for by a caller gets an answer broadcast; the automatic ones only alert.
     @Volatile private var tireReplyWanted = false
     @Volatile private var tireLightRequested = false
+    @Volatile private var tireScanRequested = false
     private var lastTireEventMs = 0L
+    private var lastTireHistoryMs = 0L
+    private var slowLeakChecked = false
     // Tire state for this drive. Touched only from the session coroutine.
     private var firstTireReading: TireReading? = null
     private var lastTireCheckMs = 0L
@@ -250,6 +257,12 @@ class DriveLoggingService : Service() {
             )
             ACTION_SET_PERFORMANCE_MODE -> setPerformanceMode(intent.getStringExtra(EXTRA_PERFORMANCE_MODE))
             ACTION_RECORD_EVENT -> recordExternalEvent(intent)
+            ACTION_SCAN_TIRE_MODULE -> {
+                if (sessionJob != null && activeProfile == VehicleProfile.MAZDA_6_2020) {
+                    tireScanRequested = true
+                    LoggingStatus.state.value = LoggingStatus.state.value.copy(tireCheckMessage = "Tire module scan queued")
+                }
+            }
             ACTION_CHECK_TIRES -> requestTireCheck(intent.getBooleanExtra(EXTRA_FULL_TIRE_CHECK, false))
         }
         return START_NOT_STICKY
@@ -360,19 +373,50 @@ class DriveLoggingService : Service() {
         }
     }
 
+    /** Sweeps module 720 for DIDs beyond the known tire block and logs each positive reply. */
+    private suspend fun scanTireModule(raw: RawElm, restoreHeader: String, restore: suspend () -> Unit) {
+        LoggingStatus.state.value = LoggingStatus.state.value.copy(tireCheckMessage = "Scanning tire module...")
+        try {
+            insertSessionEvent("TPMS_SCAN", "INFO", "scan started (${TpmsReader.SCAN_DIDS.size} DIDs on 720)")
+            val positives = TpmsReader.scanModule720({ raw.ask(it) }, restoreHeader, 45_000L)
+            for (reply in positives) insertSessionEvent("TPMS_SCAN", "INFO", "${reply.request} raw=${reply.raw.trim()}")
+            val summary = "scan finished: ${positives.size} DIDs answered"
+            insertSessionEvent("TPMS_SCAN", "INFO", summary)
+            LoggingStatus.state.value = LoggingStatus.state.value.copy(tireCheckMessage = "$summary. Raw replies are in the session events.")
+        } catch (e: Exception) {
+            insertSessionEvent("TPMS_SCAN", "WARNING", "scan failed: ${e.message}")
+            withContext(NonCancellable) { restore() }
+        }
+    }
+
+    /** Once per drive: tires whose corrected pressure has been sinking over the last weeks. */
+    private fun slowLeakAlerts(layout: com.ericbarone.drivetrace.obd.TireLayout): List<TireAlert> {
+        if (slowLeakChecked) return emptyList()
+        slowLeakChecked = true
+        val since = System.currentTimeMillis() - 21 * 86_400_000L
+        return Tire.values().mapNotNull { slot ->
+            val number = layout.tireNumber(slot)
+            val slope = TireHistory.slopePsiPerWeek(TireHistory.points(applicationContext, number, since)) ?: return@mapNotNull null
+            if (slope > -TireStatus.SLOW_LEAK_PSI_PER_WEEK) null
+            else TireAlert(slot, AlertKind.SLOW_LEAK, "tire $number, now ${layout.positionOf(slot).spoken}, is losing about ${TireStatus.fmt(-slope)} psi a week")
+        }
+    }
+
     /** Decodes a finished check, stores it, answers the caller and raises alerts. */
     private suspend fun handleTireResult(replies: List<TpmsReply>) {
         val now = System.currentTimeMillis()
         val (outcome, reading) = TireStatus.decode(replies, now)
+        val layout = TireNotifier.layout(applicationContext)
         lastTireCheckMs = SystemClock.elapsedRealtime()
         lastTireOutcome = outcome
         var alerts = emptyList<TireAlert>()
         if (reading != null) {
             TireNotifier.saveReading(applicationContext, reading)
             if (firstTireReading == null) firstTireReading = reading
-            alerts = TireStatus.alerts(reading, firstTireReading)
+            alerts = TireStatus.alerts(reading, firstTireReading, layout)
+            alerts = alerts + slowLeakAlerts(layout)
         }
-        val sentence = TireStatus.sentence(outcome, reading, alerts)
+        val sentence = TireStatus.sentence(outcome, reading, alerts, 0L, layout)
         // Quick reads run every 30 s, so a result line is logged only on a caller's request, an
         // alert, or every 5 minutes.
         if (tireReplyWanted || alerts.isNotEmpty() || now - lastTireEventMs >= 5 * 60_000L) {
@@ -385,6 +429,10 @@ class DriveLoggingService : Service() {
             tireAlerts = alerts,
             tireCheckMessage = "",
         )
+        if (reading != null && now - lastTireHistoryMs >= 5 * 60_000L) {
+            lastTireHistoryMs = now
+            TireHistory.append(applicationContext, layout, reading)
+        }
         if (tireReplyWanted) {
             tireReplyWanted = false
             TireNotifier.send(applicationContext, outcome.name.lowercase(), "query", reading, alerts, sentence)
@@ -503,7 +551,11 @@ class DriveLoggingService : Service() {
         tireCheckRequested = false
         tireReplyWanted = false
         tireLightRequested = false
+        tireScanRequested = false
         lastTireEventMs = 0L
+        lastTireHistoryMs = 0L
+        slowLeakChecked = false
+        TireNotifier.loadScale(applicationContext)
         firstTireReading = null
         lastTireCheckMs = 0L
         lastTireOutcome = TireOutcome.OK
@@ -635,6 +687,14 @@ class DriveLoggingService : Service() {
                                 if (tireLightRequested && !tireCheckRequested) {
                                     tireLightRequested = false
                                     lightTireRead(raw, if (fastOutput.enabled) "7E0" else "7DF") {
+                                        fastOutput.enabled = false
+                                        elmSession.initialize()
+                                        applyFastPolling()
+                                    }
+                                }
+                                if (tireScanRequested) {
+                                    tireScanRequested = false
+                                    scanTireModule(raw, if (fastOutput.enabled) "7E0" else "7DF") {
                                         fastOutput.enabled = false
                                         elmSession.initialize()
                                         applyFastPolling()

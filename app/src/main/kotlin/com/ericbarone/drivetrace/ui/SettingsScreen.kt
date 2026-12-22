@@ -149,6 +149,10 @@ fun SettingsScreen(onBack: () -> Unit) {
             KnownCarsSection()
 
             Spacer(Modifier.height(Space.xs))
+            SectionLabel("Tires")
+            TiresSection()
+
+            Spacer(Modifier.height(Space.xs))
             SectionLabel("Updates")
             UpdatesRow()
 

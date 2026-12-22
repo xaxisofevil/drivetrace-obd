@@ -40,6 +40,31 @@ object TpmsReader {
         return replies
     }
 
+    /** Every DID the scan tries on module 720: the tire block and the standard identification range. */
+    val SCAN_DIDS: List<String> =
+        (0x2A00..0x2AFF).map { "%04X".format(it) } + (0xF180..0xF1A0).map { "%04X".format(it) }
+
+    /**
+     * Read-only sweep of module 720 for anything beyond the eight known tire DIDs (sensor battery,
+     * status flags, sensor IDs). Returns only the requests that got a positive reply. Gives up after
+     * [budgetMs] so it can never stall polling for long. The caller resets the adapter on failure.
+     */
+    suspend fun scanModule720(ask: Ask, restoreHeader: String, budgetMs: Long): List<TpmsReply> {
+        val positives = mutableListOf<TpmsReply>()
+        val deadline = System.currentTimeMillis() + budgetMs
+        try {
+            for (command in listOf("ATH1", "ATSH720", "ATCRA728")) ask(command)
+            for (did in SCAN_DIDS) {
+                if (System.currentTimeMillis() > deadline) break
+                val reply = TpmsReply("HS", "720", request(did), ask(request(did)))
+                if (reply.positive) positives += reply
+            }
+        } finally {
+            for (command in listOf("ATH0", "ATCRA", "ATSH$restoreHeader")) ask(command)
+        }
+        return positives
+    }
+
     fun request(did: String): String {
         require(Regex("[0-9A-F]{4}").matches(did)) { "not a data identifier: $did" }
         return "22$did"

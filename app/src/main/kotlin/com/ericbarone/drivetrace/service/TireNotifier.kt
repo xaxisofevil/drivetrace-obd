@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.ericbarone.drivetrace.obd.Tire
+import com.ericbarone.drivetrace.obd.TireLayout
+import com.ericbarone.drivetrace.obd.TireScale
 import com.ericbarone.drivetrace.obd.TireAlert
 import com.ericbarone.drivetrace.obd.TireOutcome
 import com.ericbarone.drivetrace.obd.TireReading
@@ -21,6 +23,8 @@ object TireNotifier {
     private const val KEY_LAST = "last_reading"
     private const val KEY_PACKAGE = "reply_package"
     private const val KEY_ACTION = "reply_action"
+    private const val KEY_LAYOUT = "layout"
+    private const val KEY_PSI_PER_COUNT = "psi_per_count"
 
     /** The caller truncates near 600 characters; stay under it. */
     private const val MAX_MESSAGE_CHARS = 600
@@ -35,6 +39,23 @@ object TireNotifier {
         val action = intent.getStringExtra(EXTRA_REPLY_ACTION)?.trim().orEmpty()
         if (pkg.isEmpty() || action.isEmpty()) return
         prefs(context).edit().putString(KEY_PACKAGE, pkg).putString(KEY_ACTION, action).apply()
+    }
+
+    fun layout(context: Context): TireLayout = TireLayout.parse(prefs(context).getString(KEY_LAYOUT, null))
+
+    fun saveLayout(context: Context, layout: TireLayout) {
+        prefs(context).edit().putString(KEY_LAYOUT, layout.encode()).apply()
+    }
+
+    /** Puts a gauge-calibrated scale into [TireScale]; the defaults apply until one is saved. */
+    fun loadScale(context: Context) {
+        val saved = prefs(context).getFloat(KEY_PSI_PER_COUNT, 0f).toDouble()
+        TireScale.psiPerCount = if (saved > 0.0) saved else TireScale.DEFAULT_PSI_PER_COUNT
+    }
+
+    fun saveScale(context: Context, psiPerCount: Double) {
+        prefs(context).edit().putFloat(KEY_PSI_PER_COUNT, psiPerCount.toFloat()).apply()
+        TireScale.psiPerCount = psiPerCount
     }
 
     fun lastReading(context: Context): TireReading? = TireStatus.parse(prefs(context).getString(KEY_LAST, null))
@@ -58,16 +79,18 @@ object TireNotifier {
     ) {
         val pkg = prefs(context).getString(KEY_PACKAGE, null) ?: return
         val action = prefs(context).getString(KEY_ACTION, null) ?: return
+        val layout = layout(context)
         val intent = Intent(action).setPackage(pkg)
             .putExtra("status", status)
             .putExtra("reason", reason)
             .putExtra("message", message.take(MAX_MESSAGE_CHARS))
-            .putExtra("alerts", alerts.joinToString("; ") { "${it.tire.name}:${it.kind.name}" })
+            .putExtra("alerts", alerts.joinToString("; ") { "${layout.positionOf(it.tire).name}:${it.kind.name}" })
         if (reading != null) {
             intent.putExtra("age_s", ((System.currentTimeMillis() - reading.atMs) / 1000L).toString())
             for (tire in Tire.values()) {
-                intent.putExtra("psi_${tire.name.lowercase()}", TireStatus.fmt(reading.psi.getValue(tire)))
-                reading.tempC[tire]?.let { intent.putExtra("temp_c_${tire.name.lowercase()}", TireStatus.fmt(it)) }
+                val key = layout.positionOf(tire).key
+                intent.putExtra("psi_$key", TireStatus.fmt(reading.psi.getValue(tire)))
+                reading.tempC[tire]?.let { intent.putExtra("temp_c_$key", TireStatus.fmt(it)) }
             }
         }
         runCatching { context.sendBroadcast(intent) }
@@ -78,7 +101,8 @@ object TireNotifier {
     fun answerFromStore(context: Context, note: String) {
         val last = lastReading(context)
         val message = if (last == null) note else {
-            note + " " + TireStatus.sentence(TireOutcome.OK, last, TireStatus.alerts(last, null), System.currentTimeMillis() - last.atMs)
+            val layout = layout(context)
+            note + " " + TireStatus.sentence(TireOutcome.OK, last, TireStatus.alerts(last, null, layout), System.currentTimeMillis() - last.atMs, layout)
         }
         send(context, "no_session", "query", last, emptyList(), message)
     }
