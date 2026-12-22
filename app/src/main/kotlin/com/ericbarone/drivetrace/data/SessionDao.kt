@@ -53,6 +53,15 @@ interface SessionDao {
         canonicalNames: List<String>,
     ): List<MeasurementEntity>
 
+    /** Tire readings only (pid tags `TPMS_...`), oldest first. A drive logs one set per quick read,
+     * so the trip report takes the last row per name from this. */
+    @Query(
+        "SELECT * FROM measurements WHERE sessionId = :sessionId " +
+            "AND substr(pidTag, 1, 5) = 'TPMS_' AND valueNumeric IS NOT NULL " +
+            "ORDER BY wallTimeUtc ASC, sequence ASC",
+    )
+    suspend fun getTireMeasurements(sessionId: Long): List<MeasurementEntity>
+
     @Query("SELECT * FROM locations WHERE sessionId = :sessionId ORDER BY elapsedNs ASC")
     suspend fun getLocations(sessionId: Long): List<LocationEntity>
 

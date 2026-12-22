@@ -2,6 +2,7 @@ package com.ericbarone.drivetrace.export
 
 import com.ericbarone.drivetrace.data.AdapterHealth
 import com.ericbarone.drivetrace.data.DtcReport
+import com.ericbarone.drivetrace.data.FinalTire
 import com.ericbarone.drivetrace.data.SessionEntity
 import com.ericbarone.drivetrace.data.describeDtc
 import com.ericbarone.drivetrace.data.isSuspectedFramingArtifact
@@ -71,6 +72,8 @@ data class TripReport(
     /** Decoded stored codes, non-empty only when the read came back with something in it. */
     val codes: List<ReportCode>,
     val tiles: List<ReportTile>,
+    /** The last tire pressures of the drive, one tile per corner; empty when none were read. */
+    val tires: List<ReportTile>,
     val flags: List<String>,
     val braking: ReportBraking?,
     /** Everything about the capture rig and the pipeline rather than about the car, in order. */
@@ -277,6 +280,7 @@ fun buildTripReport(
     adapterHealth: AdapterHealth?,
     dtcs: DtcReport?,
     durationSeconds: Long?,
+    finalTires: List<FinalTire> = emptyList(),
 ): TripReport {
     val analysis = status.analysisSummary
     val serverMpg = analysis?.overallMpg
@@ -316,6 +320,7 @@ fun buildTripReport(
             distanceKm = distanceKm.takeIf { hero.kind != HeroKind.DISTANCE },
             durationSeconds = durationSeconds.takeIf { hero.kind != HeroKind.DURATION },
         ),
+        tires = finalTireTiles(finalTires),
         flags = analysis?.flags.orEmpty(),
         braking = analysis?.takeIf { (it.brakingEventCount ?: 0) > 0 }?.let {
             ReportBraking(
@@ -507,6 +512,22 @@ private fun driveProfileTiles(
     analysis?.warmupMinutes?.let {
         add(ReportTile("Warm-up", "%.1f".format(it), "min", ReportCategory.THERMAL))
     }
+}
+
+/**
+ * The tires at the end of the drive: pressure as the value, the corner and temperature in the
+ * label. Temperature is in F like the live card. Pressures are the module's raw figures at the
+ * scale in use when they were recorded, so they stay provisional until the gauge calibration.
+ */
+private fun finalTireTiles(tires: List<FinalTire>): List<ReportTile> = tires.map { tire ->
+    val corner = when (tire.position) {
+        "front left" -> "FL"
+        "front right" -> "FR"
+        "rear left" -> "RL"
+        else -> "RR"
+    }
+    val temp = tire.tempC?.let { " %.0f°F".format(it * 9.0 / 5.0 + 32.0) }.orEmpty()
+    ReportTile("$corner$temp", "%.1f".format(tire.psi), "psi", ReportCategory.THERMAL)
 }
 
 /**

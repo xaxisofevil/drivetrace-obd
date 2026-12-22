@@ -30,6 +30,7 @@ import com.ericbarone.drivetrace.BuildConfig
 import com.ericbarone.drivetrace.data.AppDatabase
 import com.ericbarone.drivetrace.data.SessionEntity
 import com.ericbarone.drivetrace.data.computeAdapterHealth
+import com.ericbarone.drivetrace.data.readFinalTires
 import com.ericbarone.drivetrace.data.readSessionDtcs
 import com.ericbarone.drivetrace.data.vehicleDisplayName
 import com.ericbarone.drivetrace.export.CsvExporter
@@ -141,6 +142,7 @@ fun TripReportScreen(sessionId: Long, onBack: () -> Unit) {
                 computeAdapterHealth(context, sessionId),
                 readSessionDtcs(context, sessionId),
                 it.durationSeconds(),
+                readFinalTires(context, sessionId),
             )
         }
         session = row

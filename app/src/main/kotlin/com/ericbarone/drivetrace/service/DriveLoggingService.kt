@@ -27,8 +27,11 @@ import com.ericbarone.drivetrace.obd.AdapterProbe
 import com.ericbarone.drivetrace.obd.FastPollStream
 import com.ericbarone.drivetrace.obd.RawElm
 import com.ericbarone.drivetrace.obd.AlertKind
+import com.ericbarone.drivetrace.obd.MeasurementSample
 import com.ericbarone.drivetrace.obd.Tire
 import com.ericbarone.drivetrace.obd.TireAlert
+import com.ericbarone.drivetrace.obd.TireLayout
+import com.ericbarone.drivetrace.obd.TireScale
 import com.ericbarone.drivetrace.obd.TireOutcome
 import com.ericbarone.drivetrace.obd.TireReading
 import com.ericbarone.drivetrace.obd.TireStatus
@@ -184,6 +187,10 @@ class DriveLoggingService : Service() {
     private var slowLeakChecked = false
     // Tire state for this drive. Touched only from the session coroutine.
     private var firstTireReading: TireReading? = null
+
+    /** The running session's measurement sequence, shared with the PID scheduler so tire rows
+     * take part in the same ordering. Null between sessions. */
+    private var measurementSequence: AtomicLong? = null
     private var lastTireCheckMs = 0L
     private var lastTireOutcome = TireOutcome.OK
     private var movingSinceMs = 0L
@@ -402,6 +409,62 @@ class DriveLoggingService : Service() {
         }
     }
 
+    /**
+     * Writes one reading as measurement rows next to the PID samples: a pressure row and, when the
+     * module sent one, a temperature row per slot. Every row goes to Room and to the ingest server
+     * like any other sample. The pid tag names the slot (`TPMS_2A05`), the canonical name carries
+     * the corner as labelled at the time, and the raw response keeps the module's count and the
+     * scale used, so the values can be rescaled once the scale is calibrated.
+     */
+    private suspend fun recordTireMeasurements(reading: TireReading, layout: TireLayout) {
+        val sessionId = currentSessionId ?: return
+        val sequence = measurementSequence ?: return
+        val dao = AppDatabase.getInstance(applicationContext).sessionDao()
+        val elapsedNs = System.nanoTime() - sessionStartElapsedNs
+        for (slot in Tire.values()) {
+            val position = layout.positionOf(slot).spoken
+            val psi = reading.psi[slot] ?: continue
+            val rows = buildList {
+                add(Triple("TPMS_${slot.pressureDid}", "Tire pressure $position", psi to "psi"))
+                reading.tempC[slot]?.let { add(Triple("TPMS_${slot.tempDid}", "Tire temperature $position", it to "C")) }
+            }
+            for ((tag, name, valueUnit) in rows) {
+                val (value, unit) = valueUnit
+                val counts = if (unit == "psi") value / TireScale.psiPerCount else value - TireScale.tempOffsetC
+                val sample = MeasurementSample(
+                    sequence = sequence.incrementAndGet(),
+                    wallTimeUtc = reading.atMs,
+                    elapsedNs = elapsedNs,
+                    pidTag = tag,
+                    canonicalName = name,
+                    valueNumeric = value,
+                    valueText = null,
+                    unit = unit,
+                    latencyMs = 0L,
+                    qualityFlag = "OK",
+                    rawResponse = "count=${Math.round(counts)} scale=${if (unit == "psi") TireScale.psiPerCount else TireScale.tempOffsetC}",
+                )
+                dao.insertMeasurement(
+                    MeasurementEntity(
+                        sessionId = sessionId,
+                        sequence = sample.sequence,
+                        wallTimeUtc = sample.wallTimeUtc,
+                        elapsedNs = sample.elapsedNs,
+                        pidTag = sample.pidTag,
+                        canonicalName = sample.canonicalName,
+                        valueNumeric = sample.valueNumeric,
+                        valueText = sample.valueText,
+                        unit = sample.unit,
+                        latencyMs = sample.latencyMs,
+                        qualityFlag = sample.qualityFlag,
+                        rawResponse = sample.rawResponse,
+                    ),
+                )
+                streamingClient.postMeasurement(sessionId, sample)
+            }
+        }
+    }
+
     /** Decodes a finished check, stores it, answers the caller and raises alerts. */
     private suspend fun handleTireResult(replies: List<TpmsReply>) {
         val now = System.currentTimeMillis()
@@ -412,6 +475,7 @@ class DriveLoggingService : Service() {
         var alerts = emptyList<TireAlert>()
         if (reading != null) {
             TireNotifier.saveReading(applicationContext, reading)
+            recordTireMeasurements(reading, layout)
             if (firstTireReading == null) firstTireReading = reading
             alerts = TireStatus.alerts(reading, firstTireReading, layout)
             alerts = alerts + slowLeakAlerts(layout)
@@ -510,6 +574,7 @@ class DriveLoggingService : Service() {
         val startElapsedNs = session.startElapsedNs
         sessionStartElapsedNs = startElapsedNs
         val sharedSequence = AtomicLong(0)
+        measurementSequence = sharedSequence
         // Persist across reconnects within the same session, not reset per attempt.
         var rpmSamplesSeen = 0
         var plausibleRpmSeen = false

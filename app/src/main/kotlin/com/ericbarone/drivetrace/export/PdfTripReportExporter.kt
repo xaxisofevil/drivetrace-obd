@@ -197,6 +197,11 @@ class PdfTripReportExporter(private val context: Context) {
                 drawTiles(report.tiles)
                 y += SECTION
             }
+            if (report.tires.isNotEmpty()) {
+                sectionLabel("Tires at end of drive")
+                drawTiles(report.tires)
+                y += SECTION
+            }
             if (report.flags.isNotEmpty()) {
                 sectionLabel("Anomaly flags")
                 for (flag in report.flags) drawFlag(flag)

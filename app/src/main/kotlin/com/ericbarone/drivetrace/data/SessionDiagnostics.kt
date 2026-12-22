@@ -139,3 +139,29 @@ private fun codesFor(events: List<EventEntity>, tag: String): List<String> {
  */
 private fun pidTagOf(message: String): String =
     message.substringBefore(':').trim().ifBlank { "unknown" }
+
+/** The last tire reading of a drive for one corner, as recorded in the measurements table. */
+data class FinalTire(
+    /** Corner label, as spoken: "front left". */
+    val position: String,
+    val psi: Double,
+    val tempC: Double?,
+)
+
+private val TIRE_ORDER = listOf("front left", "front right", "rear left", "rear right")
+
+/**
+ * The last recorded pressure and temperature per corner, read from the `TPMS_` measurement rows
+ * the service writes on every tire read. Empty for a drive with no tire reads (adapter without
+ * the module, parked sensors asleep, or a drive from before tires were recorded). Corners come
+ * back in the card's order: front left, front right, rear left, rear right.
+ */
+suspend fun readFinalTires(context: Context, sessionId: Long): List<FinalTire> =
+    withContext(Dispatchers.IO) {
+        val rows = AppDatabase.getInstance(context).sessionDao().getTireMeasurements(sessionId)
+        val last = rows.associateBy { it.canonicalName } // later rows replace earlier ones
+        TIRE_ORDER.mapNotNull { position ->
+            val psi = last["Tire pressure $position"]?.valueNumeric ?: return@mapNotNull null
+            FinalTire(position, psi, last["Tire temperature $position"]?.valueNumeric)
+        }
+    }

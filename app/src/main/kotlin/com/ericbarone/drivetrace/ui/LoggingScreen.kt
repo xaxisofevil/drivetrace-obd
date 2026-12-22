@@ -41,6 +41,8 @@ import androidx.core.content.FileProvider
 import com.ericbarone.drivetrace.data.AdapterHealth
 import com.ericbarone.drivetrace.data.DtcReport
 import com.ericbarone.drivetrace.data.computeAdapterHealth
+import com.ericbarone.drivetrace.data.FinalTire
+import com.ericbarone.drivetrace.data.readFinalTires
 import com.ericbarone.drivetrace.data.readSessionDtcs
 import com.ericbarone.drivetrace.export.CaptureItem
 import com.ericbarone.drivetrace.export.CsvExporter
@@ -136,6 +138,7 @@ fun LoggingScreen(
     var tripSummary by remember { mutableStateOf<TripSummary?>(null) }
     var adapterHealth by remember { mutableStateOf<AdapterHealth?>(null) }
     var dtcs by remember { mutableStateOf<DtcReport?>(null) }
+    var finalTires by remember { mutableStateOf<List<FinalTire>>(emptyList()) }
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -179,6 +182,7 @@ fun LoggingScreen(
             adapterHealth = computeAdapterHealth(context, id)
             dtcs = readSessionDtcs(context, id)
             tripSummary = computeTripSummary(context, id)
+            finalTires = readFinalTires(context, id)
         }
     }
 
@@ -189,7 +193,7 @@ fun LoggingScreen(
     // Keyed on its inputs rather than rebuilt per recomposition: the one-second `nowMs` tick keeps
     // running while the report is on screen, and the export lambda below closes over this object,
     // so a stable identity is worth the `remember`.
-    val report = remember(status, tripSummary, adapterHealth, dtcs, completedDurationSeconds) {
+    val report = remember(status, tripSummary, adapterHealth, dtcs, completedDurationSeconds, finalTires) {
         if (sessionComplete) {
             buildTripReport(
                 status.reportSource(),
@@ -197,6 +201,7 @@ fun LoggingScreen(
                 adapterHealth,
                 dtcs,
                 completedDurationSeconds,
+                finalTires,
             )
         } else {
             null
@@ -887,6 +892,10 @@ internal fun ColumnScope.CompleteBody(report: TripReport, sessionId: Long?) {
         DriveProfileSection(report.tiles)
     }
 
+    if (report.tires.isNotEmpty()) {
+        DriveProfileSection(report.tires, title = "Tires at end of drive")
+    }
+
     if (report.flags.isNotEmpty()) {
         Column(verticalArrangement = Arrangement.spacedBy(Space.md)) {
             SectionLabel("Anomaly flags")
@@ -940,7 +949,7 @@ internal fun ColumnScope.CompleteBody(report: TripReport, sessionId: Long?) {
  * so the screen never shows the same number twice at two sizes.
  */
 @Composable
-private fun ColumnScope.DriveProfileSection(tiles: List<ReportTile>) {
+private fun ColumnScope.DriveProfileSection(tiles: List<ReportTile>, title: String = "Drive profile") {
     // Four tiles across a phone leaves each one about 78dp, which is narrower than the word
     // "WARM-UP" at the label style's tracking. Wrapping at three, and splitting four into 2+2
     // rather than 3+1 so neither row looks like a leftover, keeps every tile legible without
@@ -951,7 +960,7 @@ private fun ColumnScope.DriveProfileSection(tiles: List<ReportTile>) {
         else -> 3
     }
     Column(verticalArrangement = Arrangement.spacedBy(Space.md)) {
-        SectionLabel("Drive profile")
+        SectionLabel(title)
         for (rowTiles in tiles.chunked(perRow)) {
             Row(horizontalArrangement = Arrangement.spacedBy(Space.tileGap)) {
                 for (tile in rowTiles) {
