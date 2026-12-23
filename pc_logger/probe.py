@@ -66,6 +66,8 @@ class Probe:
         self.out = out_path.open("a", encoding="utf-8")
         self.count = 0
         self.bus = "hs"
+        # The request header last set, so a sweep of one module does not resend ATSH every request.
+        self._header: str | None = None
 
     def close(self) -> None:
         self.out.close()
@@ -76,6 +78,7 @@ class Probe:
         # 256 ms wait so a slow module is not mistaken for an absent one.
         for cmd in ("ATH1", "ATAT0", "ATST40", "ATCAF1"):
             self.t.send_command(cmd, timeout_s=3.0)
+        self._header = None
         return protocol
 
     def use_ms_can(self) -> dict:
@@ -85,6 +88,7 @@ class Probe:
         if selected is None:
             raise RuntimeError(f"adapter cannot select MS-CAN (STI={info['sti']!r})")
         self.bus = "ms"
+        self._header = None
         return selected
 
     def _log(self, record: dict) -> None:
@@ -92,11 +96,13 @@ class Probe:
         self.out.flush()
         self.count += 1
 
-    def _send_uds(self, header: str, request_hex: str) -> dict:
+    def _send_uds(self, header: str, request_hex: str, log_silent: bool = True) -> dict:
         service = int(request_hex[:2], 16)
         if service not in READ_ONLY_SERVICES:
             raise ValueError(f"service {service:02X} is not on the read-only list")
-        self.t.send_command(f"ATSH{header}", timeout_s=3.0)
+        if header != self._header:
+            self.t.send_command(f"ATSH{header}", timeout_s=3.0)
+            self._header = header
         try:
             raw, latency_ms = self.t.send_command(request_hex, timeout_s=6.0)
         except ObdTimeoutError:
@@ -110,7 +116,8 @@ class Probe:
             "latency_ms": latency_ms,
             **classify(raw, request_hex),
         }
-        self._log(record)
+        if log_silent or record["status"] != "silent":
+            self._log(record)
         return record
 
     def discover(self, first: int = 0x700, last: int = 0x7F7) -> list[str]:

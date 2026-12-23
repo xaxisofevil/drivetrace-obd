@@ -98,3 +98,21 @@ investigation.
 
 Unverified until run on the adapter: the MS-CAN preset number, STPRS wording, silent monitoring
 support, and whether the OBD port carries MS-CAN traffic on this car.
+
+## Survey: finding values no standard PID covers
+
+`python -m pc_logger.survey` sweeps a car's modules for everything they will report, read-only (the
+probe's service whitelist applies). Steps, in order:
+
+    python -m pc_logger.survey all     --port COM5 --name run1     # discover modules, identify, mode 01/09, DTCs
+    python -m pc_logger.survey dids    --port COM5 --name run1 --module 7E0 --preset mazda
+    python -m pc_logger.survey track   --port COM5 --name run1 --seconds 600   # engine running; vary RPM
+    python -m pc_logger.survey analyze --name run1
+    python -m pc_logger.survey compare survey_out/run1/dids-A.jsonl survey_out/run1/dids-B.jsonl
+
+`dids` stores only positive and negative replies and resumes from `progress.json` when rerun with the
+same `--name`. Presets: `ident`, `mazda` (F000-F1FF, 2000-2FFF, C000-CFFF, 0000-0FFF), `full` (the whole
+16-bit range, about 1.5 hours per module at `--wait-ms 80`). `track` logs every positive DID next to RPM
+and coolant temperature; `analyze` ranks each byte and byte pair by correlation with them and flags
+values that rise with RPM and fall as the engine warms, which is how an oil pressure value would behave.
+Run `compare` on a key-on sweep and an engine-idling sweep to see which values only exist while running.
